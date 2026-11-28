@@ -35,6 +35,12 @@ def _chat(client, message: str = "", **extra) -> dict:
     return response.json()
 
 
+def _confirm_part(client, session_id: str) -> dict:
+    response = client.post(f"/api/v1/sessions/{session_id}/confirm")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def _use_fake_chat(monkeypatch) -> FakeChat:
     fake = FakeChat()
     monkeypatch.setattr(get_chat_service(), "chat", fake)
@@ -85,12 +91,16 @@ def test_identify_by_part_number_from_chat(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     body = _chat(client, "حدد القطعة 312-5620", session_id=session_id)
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
+    assert body["session"]["identified_component"]["confirmed"] is False
     assert body["session"]["current_step"] is None
     assert body["session"]["procedure_available"] is False
-    assert body["session"]["safety_lockout"]["source_status"] == "unverified"
-    assert body["session"]["safety_lockout"]["checklist"] == []
+    assert body["session"]["safety_lockout"] is None
+    confirmed = _confirm_part(client, session_id)
+    assert confirmed["identified_component"]["confirmed"] is True
+    assert confirmed["safety_lockout"]["source_status"] == "unverified"
+    assert confirmed["safety_lockout"]["checklist"] == []
 
 
 def test_unverified_torque_and_loto_are_blocked_in_chat(client):
@@ -99,10 +109,12 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     identified = _chat(client, "حدد القطعة 312-5620", session_id=session_id)
 
     assert identified["session"]["procedure_available"] is False
-    assert identified["session"]["safety_lockout"]["checklist"] == []
+    assert identified["session"]["safety_lockout"] is None
+    confirmed = _confirm_part(client, session_id)
+    assert confirmed["safety_lockout"]["checklist"] == []
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
-    assert blocked["session"]["state"] == "AWAITING_LOTO"
+    assert blocked["session"]["state"] == "IDENTIFIED"
     assert "إيقاف آمن" in blocked["message_ar"]
     assert "45" not in blocked["message_ar"]
 
@@ -125,6 +137,10 @@ def test_next_step_from_chat_is_blocked_for_unverified_component(client):
     session_id = start["session"]["session_id"]
     _chat(client, "312-5620", session_id=session_id)
 
+    before_confirmation = _chat(client, "الخطوة التالية", session_id=session_id)
+    assert before_confirmation["abstained"] is True
+    _confirm_part(client, session_id)
+
     body = _chat(client, "الخطوة التالية", session_id=session_id)
     assert body["session"]["current_step"] is None
     assert body["session"]["procedure_available"] is False
@@ -145,10 +161,11 @@ def test_voice_loto_confirmation_is_rejected(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     _chat(client, "حدد القطعة 312-5620", session_id=session_id)
+    _confirm_part(client, session_id)
 
     body = _chat(client, "تم العزل", session_id=session_id)
     assert "غير معتمدة" in body["message_ar"]
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["procedure_available"] is False
     assert body["abstained"] is True
 
@@ -218,8 +235,9 @@ def test_explicit_image_identification_uses_grounded_part(client, monkeypatch):
         mode="identify",
         session_id=session_id,
     )
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
+    _confirm_part(client, session_id)
     assert fake.calls == []  # identification never goes through the LLM
 
 
@@ -250,6 +268,7 @@ def test_unverified_part_number_is_not_presented_as_oem_citation(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     _chat(client, "حدد القطعة 312-5620", session_id=session_id)
+    _confirm_part(client, session_id)
     body = _chat(client, "ما رقم القطعة؟", session_id=session_id)
     assert body["abstained"] is True
     assert "SENR9834-08" not in body["message_ar"]
