@@ -55,6 +55,13 @@ def test_welcome_lists_equipment_and_quick_replies(client):
     assert "الكاميرا" in " ".join(body["quick_replies"])
 
 
+def test_image_without_question_abstains(client):
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+    assert body["abstained"] is True
+    assert body["session"] is None
+    assert "السؤال" in body["message_ar"]
+
+
 def test_camera_and_microphone_actions(client):
     assert _chat(client, "افتح الكاميرا")["action"] == "open_camera"
     assert _chat(client, "أغلق الكاميرا")["action"] == "close_camera"
