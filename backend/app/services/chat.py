@@ -215,6 +215,16 @@ class ChatService:
         if not message and not has_image:
             return self._welcome()
 
+        if has_image and not message:
+            return ChatResponse(
+                message_ar="وصلت الصورة لكن لم يصل السؤال. اكتب سؤالك أو أرسل سؤالًا صوتيًا مع الصورة حتى أتمكن من متابعة الرحلة.",
+                source="system",
+                session=self._safe_session(session),
+                abstained=True,
+                abstention_reason_ar="السؤال مطلوب مع الصورة وفق متطلبات MVP.",
+                quick_replies=["اكتب سؤالك", "ابدأ الاستماع"],
+            )
+
         # Explicit UI modes win over text heuristics.
         if has_image and req.mode == "identify":
             return await self._identify(req, session, message, from_image=True)
