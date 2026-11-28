@@ -230,6 +230,7 @@ function SessionCards({
   session,
   busy,
   onConfirmLoto,
+  onConfirmPart,
   onStep,
   onSpeak,
   onPickCandidate,
@@ -238,6 +239,7 @@ function SessionCards({
   session: AssistantResponse;
   busy: boolean;
   onConfirmLoto: (ids: string[]) => void;
+  onConfirmPart: () => void;
   onStep: (action: "next" | "prev" | "repeat") => void;
   onSpeak: (text: string) => void;
   onPickCandidate: (partNumber: string) => void;
@@ -251,7 +253,17 @@ function SessionCards({
   return (
     <div className="chat-session-cards">
       {session.identified_component && (
-        <ComponentCard component={session.identified_component} />
+        <>
+          <ComponentCard component={session.identified_component} />
+          {!session.identified_component.confirmed && !customerView && (
+            <section className="part-confirmation" aria-label="تأكيد هوية القطعة">
+              <p>راجع اسم القطعة ورقمها. لن تظهر تحذيرات السلامة أو تعليمات الصيانة قبل تأكيدك.</p>
+              <button type="button" className="chat-capture-btn primary" onClick={onConfirmPart} disabled={busy}>
+                تأكيد هوية القطعة
+              </button>
+            </section>
+          )}
+        </>
       )}
 
       {showSafety && safety && (
@@ -523,6 +535,23 @@ export function ChatScreen() {
         mode: options?.mode ?? "auto",
       });
       applyChatResponse(response);
+    } catch (err) {
+      reportError(err);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmPart() {
+    const current = sessionRef.current;
+    if (!current || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await api.confirmPart(current.session_id);
+      applySessionResponse(response);
     } catch (err) {
       reportError(err);
     } finally {
@@ -955,6 +984,7 @@ export function ChatScreen() {
                       session={message.session}
                       busy={busy}
                       onConfirmLoto={(ids) => void handleConfirmLoto(ids)}
+                      onConfirmPart={() => void handleConfirmPart()}
                       onStep={(action) => void handleStep(action)}
                       onSpeak={handleSpeak}
                       onPickCandidate={(partNumber) =>
