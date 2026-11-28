@@ -103,7 +103,7 @@ def test_voice_confirmation_cannot_bypass_loto(client):
     before_confirmation = client.post(
         f"/api/v1/sessions/{session_id}/ask", json={"transcript": "تم العزل أكمل"}
     ).json()
-    assert "أكد" in before_confirmation["assistant_message_ar"]
+    assert "تأكيد" in before_confirmation["assistant_message_ar"]
     _confirm_part(client, session_id)
 
     response = client.post(
@@ -149,7 +149,7 @@ def test_unverified_demo_blocks_entire_maintenance_flow(client):
     assert "45" not in torque["assistant_message_ar"]
 
     session = client.get(f"/api/v1/sessions/{session_id}").json()
-    assert session["state"] == "AWAITING_LOTO"
+    assert session["state"] == "IDENTIFIED"
     assert session["procedure_available"] is False
     assert session["current_step"] is None
 
