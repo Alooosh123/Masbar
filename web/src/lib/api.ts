@@ -179,6 +179,9 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  confirmPart: (sessionId: string) =>
+    request<AssistantResponse>(`/api/v1/sessions/${sessionId}/confirm`, { method: "POST" }),
+
   confirmLoto: (sessionId: string, confirmedItemIds: string[], note?: string) =>
     request<AssistantResponse>(`/api/v1/sessions/${sessionId}/loto`, {
       method: "POST",
