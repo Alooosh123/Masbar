@@ -8,8 +8,12 @@ def _create(client, equipment: str = "Caterpillar C15 ACERT") -> dict:
 
 
 def _identify(client, session_id: str, payload: dict | None = None) -> dict:
+    request_payload = payload or {
+        "image_base64": "AA==",
+        "transcript": "ما هذه القطعة؟",
+    }
     response = client.post(
-        f"/api/v1/sessions/{session_id}/identify", json=payload or {}
+        f"/api/v1/sessions/{session_id}/identify", json=request_payload
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -48,6 +52,7 @@ def test_demo_identification_opens_safety_gate_only(client):
     assert identified["state"] == "IDENTIFIED"
     assert identified["identified_component"]["part_number"] == "312-5620"
     assert identified["identified_component"]["confirmed"] is False
+    assert identified["simulated"] is True
     assert identified["current_step"] is None
     assert identified["safety_lockout"] is None
     assert identified["procedure_available"] is False
