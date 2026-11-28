@@ -39,7 +39,11 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 - The safety guard checks equipment/component association, confidence, verification evidence, and LOTO-related execution constraints.
 - A chat endpoint and image/voice UI foundations exist.
 - CI includes backend tests, frontend production build, and Docker compose build/runtime smoke checks.
-- The current catalog includes two equipment families and sample component records. These are not proof that the PRD's three pilot parts and one approved manual have been selected or approved.
+- The current catalog contains 6 components across 2 equipment models and sample component records. The repository tree has no approved pilot-manual PDF; the existing sample JSON is not proof that the PRD's three pilot parts and one approved manual have been selected or approved.
+- Retrieval currently uses the local `HybridRetriever`; no Qdrant integration is present in the baseline tree, although Qdrant is the documented team decision.
+- The current vision providers are Cohere/OpenAI VLM adapters plus a mock; the PRD's team decision is OpenCV + YOLO. No YOLO weights, classes, training images, or selected pilot set are supplied. CI uses `VISION_PROVIDER=mock` and `DEMO_MODE=true`.
+- The browser frontend has live speech-recognition controls, but no backend speech-to-text adapter/recorded-audio transcription service is present in the baseline. The speech engine is an open PRD decision.
+- The current chat journey asks the technician to choose an equipment model before identification. The PRD says image and question are mandatory and leaves equipment-name/model fields open (OD-13); do not assume the technician must know the model.
 
 ### Gaps and risks to close
 
@@ -64,16 +68,17 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 - Create a clean implementation branch from `main`, not stacked on account/auth work.
 - **Done when:** audit and phase plan are committed; baseline CI and known limitations are recorded; no unrelated feature work is introduced.
 
-### Phase 2 — Core request contract and four-stage journey (in progress)
+### Phase 2 — Core request contract and four-stage journey (implemented; CI verified)
 - Align image + question request validation and error behavior.
 - Added a persistent technician part-confirmation flag, confirmation endpoint, UI confirmation control, and backend gates preventing safety/procedure output before confirmation.
 - Implement/verify capture/upload, processing state, part identification + confidence, and technician confirm/correct.
 - Enforce 85% as the documented confidence gate unless a higher-priority approved decision changes it.
 - No warning or procedure before confirmation.
+- **Verification:** GitHub CI run 338 passed: 144 backend tests, frontend production build, Docker image build and runtime smoke test. This is fixture/CI evidence, not real camera or live-provider acceptance.
 - **Done when:** TS-01, TS-02, TS-05, TS-11 and AC-M1/AC-M6/AC-M7 pass on test fixtures; simulation is visibly and structurally declared.
 
-### Phase 3 — Approved manual ingestion and RAG
-- Verify the single approved manual and pilot-part mapping once supplied/confirmed.
+### Phase 3 — Approved manual ingestion and RAG (blocked on approved inputs)
+- Verify the single approved manual and pilot-part mapping once supplied/confirmed. No approved manual or selected pilot parts were found in the repository baseline.
 - Parse/index the manual while preserving page numbers and source identity; use the documented Qdrant decision.
 - Retrieve by confirmed part + normalized question; reject mismatched or weak evidence.
 - Add deterministic citations and page mapping; do not invent embedding/chunking/relevance thresholds where OD-04/OD-07/OD-09 remain unresolved.
