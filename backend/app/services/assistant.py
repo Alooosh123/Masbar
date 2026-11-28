@@ -889,6 +889,8 @@ class AssistantService:
             message=message,
             candidates=candidates or [],
             inspection_prompt=message,
+            abstained=True,
+            abstention_reason_ar=message,
         )
 
     def _candidate(self, hit: RetrievalHit) -> RetrievalCandidate:
