@@ -27,7 +27,7 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 
 - Image context text and richer visual/OCR description may assist image understanding, but cannot bypass part identification, the technician confirmation gate, approved-manual retrieval, or safety-first ordering.
 - Bilingual voice controls and local audio replay are supplementary UI improvements. They do not count as completion of the PRD voice requirement unless a real speech-to-text path produces a transcript for the same request. Browser support and device tests must be reported honestly.
-- No-image symptom collection is a clearly separated, non-operational preliminary conversation only. It cannot identify/confirm a part, claim OEM evidence, or return maintenance procedures, torque values, wiring, or LOTO steps. It must never replace the mandatory image-led MVP journey.
+- No-image symptom diagnosis is not part of the PRD MVP: image and question are mandatory inputs (FR-004). Keep the recent no-image dialogue out of this implementation branch unless the PRD is formally revised.
 - Visual description/OCR must report only legible observations and uncertainty. It cannot claim a model, serial number, part number, or fault that is not visibly supported.
 
 ## 2. Baseline audit — current `main`
@@ -64,8 +64,9 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 - Create a clean implementation branch from `main`, not stacked on account/auth work.
 - **Done when:** audit and phase plan are committed; baseline CI and known limitations are recorded; no unrelated feature work is introduced.
 
-### Phase 2 — Core request contract and four-stage journey
+### Phase 2 — Core request contract and four-stage journey (in progress)
 - Align image + question request validation and error behavior.
+- Added a persistent technician part-confirmation flag, confirmation endpoint, UI confirmation control, and backend gates preventing safety/procedure output before confirmation.
 - Implement/verify capture/upload, processing state, part identification + confidence, and technician confirm/correct.
 - Enforce 85% as the documented confidence gate unless a higher-priority approved decision changes it.
 - No warning or procedure before confirmation.
