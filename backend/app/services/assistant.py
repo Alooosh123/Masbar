@@ -192,24 +192,11 @@ class AssistantService:
                 confidence = result.confidence
             bounding_box = bounding_box or result.bounding_box
 
-        elif self.settings.demo_mode:
-            result = await self.fallback_vision.identify(None, session.equipment_model)
-            if not result.part_number:
-                return self._inspection_response(
-                    session,
-                    "لا توجد قطعة محددة لهذه المعدة. اختر القطعة يدويًا.",
-                    event="identification_no_candidate",
-                )
-            record = self.guard.require_component(result.part_number)
-            source = IdentificationSource.VISION_MOCK
-            if confidence is None:
-                confidence = result.confidence
-            bounding_box = bounding_box or result.bounding_box
         else:
             return self._inspection_response(
                 session,
-                "لم يصل إطار بصري. وجّه الكاميرا نحو القطعة ثم أعد المحاولة.",
-                event="identification_no_input",
+                "لم تصل صورة وسؤال صالحان لتحديد القطعة. أرسل صورة واضحة مع سؤالك أو وصفك النصي؛ لا يمكن استنتاج قطعة من دون مدخلات.",
+                event="identification_missing_image_and_question",
             )
 
         confidence = float(confidence if confidence is not None else 0.0)
@@ -1046,6 +1033,7 @@ class AssistantService:
             procedure_blocked_reason_ar=procedure_blocked_reason,
             abstained=abstained,
             abstention_reason_ar=abstention_reason_ar,
+            simulated=(session.identification_source == IdentificationSource.VISION_MOCK),
         )
 
     def _build_step(
