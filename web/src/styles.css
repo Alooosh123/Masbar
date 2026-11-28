@@ -4474,6 +4474,17 @@ body, #root { overflow-x: hidden; }
 }
 
 
+/* PRD simulation label and technician confirmation gate. */
+.chat-simulation-label {
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--muted);
+  background: var(--panel-solid);
+  font-size: 11px;
+  font-weight: 700;
+}
+
 /* PRD gate: technician must confirm the identified part before safety/procedure UI. */
 .part-confirmation {
   display: flex;
