@@ -125,6 +125,7 @@ export interface AssistantResponse {
   procedure_blocked_reason_ar: string | null;
   abstained: boolean;
   abstention_reason_ar: string | null;
+  simulated: boolean;
 }
 
 export type ChatAction =
