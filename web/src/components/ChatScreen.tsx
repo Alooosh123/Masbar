@@ -252,6 +252,9 @@ function SessionCards({
 
   return (
     <div className="chat-session-cards">
+      {session.simulated && (
+        <div className="chat-simulation-label" role="status">محاكاة — نتيجة الرؤية غير حقيقية</div>
+      )}
       {session.identified_component && (
         <>
           <ComponentCard component={session.identified_component} />
