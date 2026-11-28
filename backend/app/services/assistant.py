@@ -157,23 +157,9 @@ class AssistantService:
             if confidence is None:
                 confidence = 1.0
 
-        elif req.transcript:
-            match, hits = self._match_text(req.transcript, session.equipment_model)
-            candidates = [self._candidate(hit) for hit in hits]
-            if match is None:
-                return self._inspection_response(
-                    session,
-                    "لم أتمكن من تحديد القطعة بدرجة كافية من النص. "
-                    "قرّب الكاميرا أو اختر القطعة من النتائج المقترحة.",
-                    candidates=candidates,
-                    event="identification_ambiguous",
-                )
-            record = match
-            source = IdentificationSource.TEXT_SEARCH
-            if confidence is None:
-                confidence = 0.9
-
         elif req.image_base64:
+            # When image and question are both present, the image drives visual
+            # identification and the transcript is only a disambiguating hint.
             result = await self._run_vision(req.image_base64, session.equipment_model, req.transcript)
             candidates = []
             if result.error or not result.part_number:
@@ -191,6 +177,22 @@ class AssistantService:
             if confidence is None:
                 confidence = result.confidence
             bounding_box = bounding_box or result.bounding_box
+
+        elif req.transcript:
+            match, hits = self._match_text(req.transcript, session.equipment_model)
+            candidates = [self._candidate(hit) for hit in hits]
+            if match is None:
+                return self._inspection_response(
+                    session,
+                    "لم أتمكن من تحديد القطعة بدرجة كافية من النص. "
+                    "قرّب الكاميرا أو اختر القطعة من النتائج المقترحة.",
+                    candidates=candidates,
+                    event="identification_ambiguous",
+                )
+            record = match
+            source = IdentificationSource.TEXT_SEARCH
+            if confidence is None:
+                confidence = 0.9
 
         else:
             return self._inspection_response(
