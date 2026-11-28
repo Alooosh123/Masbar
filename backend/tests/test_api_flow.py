@@ -15,6 +15,12 @@ def _identify(client, session_id: str, payload: dict | None = None) -> dict:
     return response.json()
 
 
+def _confirm_part(client, session_id: str) -> dict:
+    response = client.post(f"/api/v1/sessions/{session_id}/confirm")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def _checklist_ids(body: dict) -> list[str]:
     return [item["id"] for item in body["safety_lockout"]["checklist"]]
 
@@ -39,13 +45,17 @@ def test_demo_identification_opens_safety_gate_only(client):
     assert body["state"] == "CREATED"
 
     identified = _identify(client, body["session_id"])
-    assert identified["state"] == "AWAITING_LOTO"
+    assert identified["state"] == "IDENTIFIED"
     assert identified["identified_component"]["part_number"] == "312-5620"
+    assert identified["identified_component"]["confirmed"] is False
     assert identified["current_step"] is None
-    assert identified["safety_lockout"]["loto_required"] is True
-    assert identified["safety_lockout"]["source_status"] == "unverified"
-    assert identified["safety_lockout"]["checklist"] == []
+    assert identified["safety_lockout"] is None
     assert identified["procedure_available"] is False
+
+    confirmed = _confirm_part(client, body["session_id"])
+    assert confirmed["identified_component"]["confirmed"] is True
+    assert confirmed["safety_lockout"]["source_status"] == "unverified"
+    assert confirmed["safety_lockout"]["checklist"] == []
 
 
 def test_steps_are_blocked_until_loto_confirmed(client):
@@ -57,13 +67,20 @@ def test_steps_are_blocked_until_loto_confirmed(client):
         f"/api/v1/sessions/{session_id}/step", json={"action": "next"}
     )
     assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "loto_required"
+    assert response.json()["detail"]["code"] == "part_not_confirmed"
+
+    _confirm_part(client, session_id)
+    response = client.post(
+        f"/api/v1/sessions/{session_id}/step", json={"action": "next"}
+    )
+    assert response.status_code == 409
 
 
 def test_incomplete_loto_checklist_is_rejected(client):
     body = _create(client)
     session_id = body["session_id"]
-    identified = _identify(client, session_id)
+    _identify(client, session_id)
+    identified = _confirm_part(client, session_id)
     ids = _checklist_ids(identified)
 
     response = client.post(
@@ -74,7 +91,7 @@ def test_incomplete_loto_checklist_is_rejected(client):
     assert response.json()["detail"]["code"] == "safety_not_verified"
 
     session = client.get(f"/api/v1/sessions/{session_id}").json()
-    assert session["state"] == "AWAITING_LOTO"
+    assert session["state"] == "IDENTIFIED"
     assert session["current_step"] is None
     assert session["procedure_available"] is False
 
@@ -83,13 +100,18 @@ def test_voice_confirmation_cannot_bypass_loto(client):
     body = _create(client)
     session_id = body["session_id"]
     _identify(client, session_id)
+    before_confirmation = client.post(
+        f"/api/v1/sessions/{session_id}/ask", json={"transcript": "تم العزل أكمل"}
+    ).json()
+    assert "أكد" in before_confirmation["assistant_message_ar"]
+    _confirm_part(client, session_id)
 
     response = client.post(
         f"/api/v1/sessions/{session_id}/ask", json={"transcript": "تم العزل أكمل"}
     )
     assert response.status_code == 200
     assert "غير معتمدة" in response.json()["assistant_message_ar"]
-    assert response.json()["state"] == "AWAITING_LOTO"
+    assert response.json()["state"] == "IDENTIFIED"
     assert response.json()["abstained"] is True
 
     blocked = client.post(
@@ -102,7 +124,8 @@ def test_unverified_demo_blocks_entire_maintenance_flow(client):
     body = _create(client)
     session_id = body["session_id"]
 
-    identified = _identify(client, session_id)
+    _identify(client, session_id)
+    identified = _confirm_part(client, session_id)
     assert identified["procedure_available"] is False
     assert identified["current_step"] is None
 
@@ -156,6 +179,7 @@ def test_safety_query_lists_warnings(client):
     body = _create(client)
     session_id = body["session_id"]
     _identify(client, session_id)
+    _confirm_part(client, session_id)
 
     response = client.post(
         f"/api/v1/sessions/{session_id}/ask", json={"transcript": "تحذيرات السلامة"}
