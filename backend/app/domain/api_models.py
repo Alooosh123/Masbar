@@ -76,6 +76,7 @@ class IdentifiedComponent(BaseModel):
     )
     identification_source: IdentificationSource
     verification_status: str = "sample"
+    confirmed: bool = False
 
 
 class ARVisualCue(BaseModel):
