@@ -192,12 +192,13 @@ def test_manual_search_disabled_abstains_with_authentication_guidance(client):
     assert "المصادقة والصلاحيات" in body["message_ar"]
 
 
-def test_image_defaults_to_identification_not_general_description(client, monkeypatch):
+def test_image_without_question_is_rejected_before_identification(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "", image_base64="AA==")
     assert body["source"] == "system"
-    assert len(body["equipment"]) == 2
-    assert "اختر المعدة" in body["message_ar"]
+    assert body["abstained"] is True
+    assert "السؤال" in body["message_ar"]
+    assert body["equipment"] == []
     assert fake.calls == []
 
 
