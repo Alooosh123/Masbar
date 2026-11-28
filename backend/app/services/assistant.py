@@ -151,6 +151,13 @@ class AssistantService:
         bounding_box = req.bounding_box
         candidates: list[RetrievalCandidate] = []
 
+        if req.image_base64 and not req.transcript and not req.part_number:
+            return self._inspection_response(
+                session,
+                "وصلت الصورة لكن لم يصل السؤال. أرسل سؤالك أو وصف المشكلة مع الصورة قبل متابعة التحديد.",
+                event="identification_missing_question",
+            )
+
         if req.part_number:
             record = self.guard.require_component(req.part_number)
             source = IdentificationSource.MANUAL
