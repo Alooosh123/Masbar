@@ -154,6 +154,7 @@ class AssistantResponse(BaseModel):
     procedure_blocked_reason_ar: str | None = None
     abstained: bool = False
     abstention_reason_ar: str | None = None
+    simulated: bool = False
 
 
 class SessionAuditResponse(BaseModel):
