@@ -229,16 +229,12 @@ class AssistantService:
         session.confidence = confidence
         session.bounding_box = bounding_box or DEFAULT_BOX
         session.identification_source = source
+        session.part_confirmed = False
         session.loto_confirmed = False
         session.confirmed_items.clear()
         session.step_index = 1
-        session.state = (
-            SessionState.AWAITING_LOTO
-            if record.safety.loto_required
-            else SessionState.READY
-            if self.guard.procedure_is_verified(record)
-            else SessionState.IDENTIFIED
-        )
+        # Identification is only a candidate until the technician explicitly confirms it.
+        session.state = SessionState.IDENTIFIED
 
         self.store.audit(
             session,
@@ -256,18 +252,56 @@ class AssistantService:
                 " تم التعرف على القطعة ضمن بيانات التجربة، لكن مصدر الصيانة والسلامة "
                 "غير معتمد لهذا الطراز؛ لن تُعرض خطوات أو عزوم حتى تتم مراجعة الدليل."
             )
-        elif session.state == SessionState.AWAITING_LOTO:
-            message += (
-                " بوابة السلامة مغلقة الآن: أكمل بنود العزل (LOTO) على الشاشة قبل عرض خطوات الفك."
-            )
         else:
-            message += " يمكنك البدء بالخطوة الأولى."
+            message += " راجع اسم القطعة ثم أكد الاختيار قبل عرض تحذيرات السلامة أو أي تعليمات."
 
         return self._build_response(
             session,
             message=message,
             candidates=candidates,
         )
+
+    # --------------------------------------------------------- part confirmation
+    def confirm_identification(self, session_id: str) -> AssistantResponse:
+        session = self.store.get(session_id)
+        record = self._record(session)
+        if record is None:
+            raise SafetyViolation(
+                "no_identification",
+                "لا توجد قطعة مرشحة لتأكيدها. حدد القطعة أولًا.",
+                status_code=409,
+            )
+        if session.part_confirmed:
+            return self._build_response(
+                session,
+                message="تم تأكيد القطعة مسبقًا. تابع مراجعة تحذيرات السلامة المعتمدة.",
+            )
+
+        session.part_confirmed = True
+        session.loto_confirmed = False
+        session.confirmed_items.clear()
+        if self.guard.procedure_is_verified(record):
+            session.state = (
+                SessionState.AWAITING_LOTO
+                if record.safety.loto_required
+                else SessionState.READY
+            )
+            message = (
+                "أكدت اختيار القطعة. راجع تحذيرات السلامة والعزل المعتمدة أولًا؛ "
+                "لن تظهر الخطوات قبل استيفاء بوابة السلامة."
+            )
+        else:
+            session.state = SessionState.IDENTIFIED
+            message = (
+                "تم تأكيد اسم القطعة، لكن بيانات الدليل والسلامة لهذه القطعة غير معتمدة؛ "
+                "ستبقى تعليمات الصيانة محجوبة."
+            )
+        self.store.audit(
+            session,
+            "part_confirmed",
+            f"أكد الفني القطعة {record.part_number} بعد مراجعة نتيجة التحديد.",
+        )
+        return self._build_response(session, message=message)
 
     # -------------------------------------------------------------------- LOTO
     def confirm_loto(
@@ -292,6 +326,13 @@ class AssistantService:
                 "safety_not_verified",
                 "لا يمكن فتح بوابة الصيانة؛ معلومات العزل والسلامة لهذه القطعة "
                 "لم تُراجع وتُعتمد من مصدر مطابق للمعدة. لا تبدأ الفك أو التشغيل.",
+                status_code=409,
+            )
+
+        if not session.part_confirmed:
+            raise SafetyViolation(
+                "part_not_confirmed",
+                "أكد اسم القطعة أولًا قبل مراجعة أو تأكيد إجراءات العزل.",
                 status_code=409,
             )
 
@@ -356,6 +397,12 @@ class AssistantService:
                 status_code=409,
             )
 
+        if not session.part_confirmed:
+            raise SafetyViolation(
+                "part_not_confirmed",
+                "لا يمكن عرض خطوات الصيانة قبل تأكيد الفني لهوية القطعة.",
+                status_code=409,
+            )
         self.guard.ensure_procedure_allowed(record, session.loto_confirmed)
         total = len(record.steps)
         message = ""
@@ -415,6 +462,15 @@ class AssistantService:
         expanded = self.retriever.expand(req.transcript)
         intent = expanded.intent
         record = self._record(session)
+
+        if record is not None and not session.part_confirmed and intent != Intent.IDENTIFY:
+            return self._build_response(
+                session,
+                message="تم اقتراح قطعة، لكن لم تؤكد هويتها بعد. راجع الاسم واضغط تأكيد القطعة قبل متابعة أي معلومات صيانة.",
+                intent=intent,
+                abstained=True,
+                abstention_reason_ar="تأكيد الفني لهوية القطعة مطلوب قبل عرض معلومات السلامة أو الصيانة.",
+            )
 
         if intent == Intent.CONFIRM_LOTO:
             return self._handle_loto_intent(session, record)
@@ -786,6 +842,7 @@ class AssistantService:
         session.confidence = 0.0
         session.bounding_box = None
         session.identification_source = None
+        session.part_confirmed = False
         session.loto_confirmed = False
         session.confirmed_items.clear()
         session.step_index = 1
@@ -859,7 +916,11 @@ class AssistantService:
         if session.state == SessionState.CREATED:
             return "الجلسة جاهزة. حدد القطعة للبدء."
         if session.state == SessionState.IDENTIFIED:
-            return "تم اختيار مرشح للقطعة، لكن إرشادات الصيانة غير معتمدة."
+            return (
+                "تم اختيار مرشح للقطعة وبانتظار تأكيد الفني."
+                if not session.part_confirmed
+                else "تم تأكيد هوية القطعة، لكن إرشادات الصيانة غير معتمدة."
+            )
         if session.state == SessionState.AWAITING_LOTO:
             return "تم تحديد القطعة. أكمل بنود السلامة قبل عرض خطوات الفك."
         if session.state == SessionState.READY:
@@ -890,7 +951,9 @@ class AssistantService:
                 ]
             return ["راجع حالة اعتماد المصدر", "تحذيرات السلامة", "اعرض القطع"]
         if session.state == SessionState.IDENTIFIED:
-            return ["راجع حالة اعتماد المصدر", "تحذيرات السلامة", "اعرض القطع"]
+            if not session.part_confirmed:
+                return ["أكد هوية القطعة", "أعد تحديد القطعة"]
+            return ["راجع حالة اعتماد المصدر", "تعليمات الصيانة محجوبة لعدم اعتماد المصدر"]
         if session.state == SessionState.COMPLETED:
             return ["ابدأ جلسة جديدة", "راجع سجل الجلسة (Audit)"]
         return []
@@ -913,12 +976,18 @@ class AssistantService:
         disclaimer = DEFAULT_DISCLAIMER_AR
         data_status = "sample"
         procedure_available = bool(
-            record is not None and self.guard.procedure_is_verified(record)
+            record is not None
+            and session.part_confirmed
+            and self.guard.procedure_is_verified(record)
         )
         procedure_blocked_reason = (
             None
             if procedure_available or record is None
-            else "لا توجد وثيقة صيانة وسلامة مطابقة ومعتمدة لهذه القطعة. تم حجب الخطوات والعزم."
+            else (
+                "يجب على الفني تأكيد هوية القطعة أولًا."
+                if not session.part_confirmed
+                else "لا توجد وثيقة صيانة وسلامة مطابقة ومعتمدة لهذه القطعة. تم حجب الخطوات والعزم."
+            )
         )
 
         if record is not None:
@@ -934,12 +1003,14 @@ class AssistantService:
                 identification_source=session.identification_source
                 or IdentificationSource.MANUAL,
                 verification_status=data_status,
+                confirmed=session.part_confirmed,
             )
-            safety = self.guard.build_safety(
-                record, session.confirmed_items, session.loto_confirmed
-            )
+            if session.part_confirmed:
+                safety = self.guard.build_safety(
+                    record, session.confirmed_items, session.loto_confirmed
+                )
 
-            if procedure_available and session.state in (
+            if session.part_confirmed and procedure_available and session.state in (
                 SessionState.READY,
                 SessionState.IN_PROGRESS,
                 SessionState.COMPLETED,
