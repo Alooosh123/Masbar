@@ -64,6 +64,7 @@ export interface IdentifiedComponent {
   anchor_3d_offset: { x: number; y: number; z: number };
   identification_source: IdentificationSource;
   verification_status: string;
+  confirmed: boolean;
 }
 
 export interface ARVisualCue {
