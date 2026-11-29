@@ -1,6 +1,8 @@
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from uuid import uuid4
 
 from app.deps import get_chat_service, get_conversation_store
 from app.domain.api_models import (
@@ -23,13 +25,28 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
         raise
     except Exception:
         logger.exception("Unhandled chat request failure")
-        raise HTTPException(
+        request_id = str(uuid4())
+        error_code = "chat_temporarily_unavailable"
+        error_message = "تعذر إكمال المحادثة الآن بسبب عطل مؤقت في إحدى الخدمات. أعد المحاولة بعد قليل."
+        # Keep the established HTTP 503 and detail.code fields for older clients,
+        # while also returning the PRD's stable error envelope.
+        return JSONResponse(
             status_code=503,
-            detail={
-                "code": "chat_temporarily_unavailable",
-                "message_ar": "تعذر إكمال المحادثة الآن بسبب عطل مؤقت في إحدى الخدمات. أعد المحاولة بعد قليل.",
+            content={
+                "request_id": request_id,
+                "status": "error",
+                "simulated": False,
+                "part": None,
+                "question": {"text": req.message.strip() or None, "input_mode": req.input_mode},
+                "safety_warnings": [],
+                "answer": None,
+                "sources": [],
+                "validation": None,
+                "abstention": None,
+                "error": {"code": error_code, "message": error_message, "retryable": True},
+                "detail": {"code": error_code, "message_ar": error_message},
             },
-        ) from None
+        )
 
 
 def _attach_mvp_contract(response: ChatResponse, req: ChatRequest) -> ChatResponse:
