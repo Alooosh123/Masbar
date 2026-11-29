@@ -188,7 +188,7 @@ def test_no_image_hazard_description_escalates_without_model_call(client, monkey
     body = _chat(client, "There is smoke and a burning smell near the machine")
     assert body["source"] == "system"
     assert body["abstained"] is True
-    assert "ابتعد" in body["message_ar"]
+    assert "Stay away" in body["message_ar"]\n\n\ndef test_arabic_hazard_synonym_escalates_without_model_call(client, monkeypatch):\n    fake = _use_fake_chat(monkeypatch)\n    body = _chat(client, "هناك رائحة حريق قرب المعدة")\n    assert body["source"] == "system"\n    assert body["abstained"] is True\n    assert "ابتعد" in body["message_ar"]\n    assert fake.calls == []
     assert fake.calls == []
 
 def test_maintenance_symptom_dialogue_without_confirmed_session_is_not_manual_search(
