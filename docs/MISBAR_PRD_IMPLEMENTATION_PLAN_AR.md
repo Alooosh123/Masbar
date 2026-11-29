@@ -3,7 +3,7 @@
 **Reference:** `MISBAR_MVP_PRD_v0.1.pdf` (26 pages, version 0.1, draft dated 29 November 2026)  
 **Implementation branch:** `feature/misbar-prd-mvp-phased-20261129`  
 **Baseline:** `main` at `2da26be1d8fd3d760a54611a634afc58809dd995`  
-**Status:** Phase 1 baseline audit; implementation proceeds phase by phase.  
+**Status:** Phases 1–4 complete and CI-verified. Phase 5 browser speech UX improvements underway; real STT provider/dialect acceptance remains blocked by open decisions.  
 **Authority:** The PRD is the scope authority. Unresolved decisions remain open; this plan does not resolve them by assumption.
 
 ## 1. Scope lock
@@ -107,7 +107,8 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 - **Done when:** TS-10/TS-12 and AC-M3/AC-M4/AC-M5/AC-M9/AC-M10 pass; zero steps are returned on a safety failure.
 
 ### Phase 5 — Voice, Arabic UX, and bounded recent enhancements
-- Complete the real speech-to-text flow for the selected dialect and typed Arabic fallback.
+- Current progress: browser Arabic speech recognition already supports permission, no-speech, network, missing-device and generic error handling; empty transcripts are rejected and typed fallback is available. The composer now explicitly explains when the browser does not support speech recognition. Development login UI is temporarily bypassed in local DEV builds only; backend `AUTH_REQUIRED` remains independently configured and no user/session is impersonated.
+- Still blocked: Complete the real speech-to-text flow for the selected dialect and typed Arabic fallback.
 - Show transcription failure clearly; do not process an empty/unintelligible transcript.
 - Complete Arabic RTL journey and service error states.
 - Keep image context/OCR and no-image symptom collection strictly supplementary and non-operational as defined in Section 1.
