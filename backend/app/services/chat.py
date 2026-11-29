@@ -229,18 +229,7 @@ class ChatService:
         if has_image and req.mode == "identify":
             return await self._identify(req, session, message, from_image=True)
         if has_image and req.mode == "describe":
-            return ChatResponse(
-                message_ar=(
-                    "وصف الصور العام خارج نطاق مسبار. أرسل صورة لتحديد إحدى المعدات المدعومة "
-                    "أو أعد التقاط صورة أوضح."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                equipment=self.assistant.list_equipment() if session is None else [],
-                quick_replies=["ما المعدات المدعومة؟", "افتح الكاميرا"],
-                abstained=True,
-                abstention_reason_ar="الصورة لم تُرسل في وضع تحديد المعدات.",
-            )
+            return await self._describe_image(req, session, message)
 
         if self._is_close_camera(message):
             return ChatResponse(
@@ -994,18 +983,83 @@ class ChatService:
     async def _general_reply(
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
-        # General-purpose conversation is intentionally outside the locked MVP.
-        # Do not call the LLM for unrelated requests.
+        if self.chat is None:
+            return ChatResponse(
+                message_ar=(
+                    "خدمة الإجابة الذكية غير مهيأة حالياً. أضف مفتاح مزود الذكاء "
+                    "في إعدادات الخادم (COHERE_API_KEY) وحدد CHAT_PROVIDER=cohere، "
+                    "ثم أعد تشغيل Backend. لا أريد إظهار ردود وهمية على أنها إجابات حقيقية."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="مزود المحادثة غير مهيأ.",
+            )
+        reply = await self.chat.reply(
+            message=message,
+            history=[{"role": turn.role, "content": turn.content} for turn in req.history],
+            context=self._context(session),
+        )
+        if reply.error or not reply.text.strip():
+            return ChatResponse(
+                message_ar=(
+                    "تعذر الحصول على إجابة من مزود الذكاء الاصطناعي. تحقق من المفتاح "
+                    "والاتصال واسم النموذج ثم أعد المحاولة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="فشل الاتصال بمزود المحادثة.",
+            )
         return ChatResponse(
-            message_ar=(
-                "هذا الطلب خارج نطاق مسبار. أستطيع تحديد المعدات المدعومة من الصور، "
-                "والبحث في دليل الصيانة المطابق، أو الامتناع عندما لا تتوفر أدلة كافية."
-            ),
-            source="system",
+            message_ar=reply.text.strip(),
+            source=reply.provider,
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
-            abstained=True,
-            abstention_reason_ar="الطلب لا يندرج ضمن ميزات MVP المعتمدة.",
+        )
+
+    async def _describe_image(
+        self, req: ChatRequest, session: Session | None, message: str
+    ) -> ChatResponse:
+        if self.chat is None:
+            return ChatResponse(
+                message_ar=(
+                    "وصلت الصورة إلى التطبيق، لكن خدمة فهم الصور غير مهيأة. "
+                    "أضف COHERE_API_KEY إلى إعدادات الخادم، وتأكد من ضبط VISION_MODEL "
+                    "على نموذج يدعم الصور، ثم أعد تشغيل Backend."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="مزود الرؤية غير مهيأ.",
+            )
+        reply = await self.chat.reply(
+            message=message or "صف الصورة بالعربية واذكر ما يمكن ملاحظته بوضوح دون تخمين.",
+            history=[{"role": turn.role, "content": turn.content} for turn in req.history],
+            context=self._context(session),
+            image_base64=req.image_base64,
+            describe=True,
+        )
+        if reply.error or not reply.text.strip():
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحليل الصورة عبر مزود الرؤية. تحقق من مفتاح API ونموذج الرؤية "
+                    "والاتصال، ثم أعد إرسال الصورة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=["أعد إرسال الصورة", "اكتب وصفًا لما يظهر"],
+                abstained=True,
+                abstention_reason_ar="فشل مزود تحليل الصور.",
+            )
+        return ChatResponse(
+            message_ar=reply.text.strip(),
+            source=reply.provider,
+            session=self._safe_session(session),
+            quick_replies=["حدد القطعة من الصورة", "اسأل عن الجزء الظاهر"],
         )
 
     # ------------------------------------------------------------------ helpers
