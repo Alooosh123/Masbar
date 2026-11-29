@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 
 from app.deps import get_chat_service, get_conversation_store
-from app.domain.api_models import ChatRequest, ChatResponse, ChatTurn
+from app.domain.api_models import (\n    ChatRequest, ChatResponse, ChatTurn, MvpPartContract, MvpQuestionContract,\n    MvpSafetyWarningContract, MvpSourceContract, MvpAnswerContract, MvpAnswerStepContract,\n    MvpValidationContract, MvpAbstentionContract,\n)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["chat"])
@@ -13,7 +13,8 @@ router = APIRouter(prefix="/api/v1", tags=["chat"])
 async def chat(req: ChatRequest, request: Request) -> ChatResponse:
     """Handle chat and persist text history without exposing internal exceptions."""
     try:
-        return await _handle_chat(req, request)
+        response = await _handle_chat(req, request)
+        return _attach_mvp_contract(response, req)
     except HTTPException:
         raise
     except Exception:
