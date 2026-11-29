@@ -409,3 +409,28 @@ def test_3125620_torque_specification_is_not_fabricated(client, monkeypatch):
     assert "قاعدة المعرفة" in body["message_ar"]
     assert "45" not in body["message_ar"]
     assert fake.calls == []
+
+def test_structured_claim_validation_intercepts_3125620_identity_questions(client):
+    body = _chat(client, "ما هو اسم القطعة 312-5620؟")
+    assert body["source"] == "system"
+    assert "Fuel Injection Actuator Control Valve" in body["message_ar"]
+    assert "Solenoid / Pump Solenoid Valve" in body["message_ar"]
+    assert "C9 Common Rail Injector" in body["message_ar"]
+    assert body["abstained"] is True
+
+
+def test_structured_claim_validation_blocks_technical_questions_for_3125620(client):
+    body = _chat(client, "ما مقاومة 312-5620 وعزم الشد وطريقة الإصلاح؟")
+    assert body["source"] == "system"
+    assert "غير موجود في المصادر المتاحة" in body["message_ar"]
+    assert "لا توجد إجراءات أو مواصفات" in body["message_ar"]
+    assert "45 Nm" not in body["message_ar"]
+
+
+def test_structured_claim_loader_failure_abstains(client, monkeypatch):
+    from app.services import chat as chat_module
+
+    monkeypatch.setattr(chat_module, "load_claims", lambda: None)
+    body = _chat(client, "ما اسم 312-5620؟")
+    assert body["abstained"] is True
+    assert "تعذر تحميل سجل التحقق" in body["message_ar"]
