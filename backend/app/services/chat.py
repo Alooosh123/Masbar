@@ -952,7 +952,7 @@ class ChatService:
 
         normalized = normalize_arabic(message)
         claim_terms = (
-            "identity", "name", "part", "number", "compat", "fitment", "application",
+            "identity", "name", "part number", "compat", "fitment", "application",
             "spec", "resistance", "diagnostic", "repair", "remove", "installation",
             "procedure", "maintenance", "torque", "c15", "c6.4", "c6.6", "c9", "320d",
             "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع", "يناسب", "توافق",
