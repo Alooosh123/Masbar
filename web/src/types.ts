@@ -141,6 +141,46 @@ export interface ChatTurn {
   content: string;
 }
 
+export interface MvpPartContract {
+  name: string | null;
+  confidence: number | null;
+  confirmed: boolean;
+}
+export interface MvpQuestionContract {
+  text: string | null;
+  input_mode: "voice" | "text";
+}
+export interface MvpSourceContract {
+  manual: string;
+  page: number;
+}
+export interface MvpSafetyWarningContract {
+  text: string;
+  source: MvpSourceContract | null;
+}
+export interface MvpAnswerStepContract {
+  order: number;
+  text: string;
+  source: MvpSourceContract | null;
+}
+export interface MvpAnswerContract {
+  steps: MvpAnswerStepContract[];
+}
+export interface MvpValidationContract {
+  identity_confirmed: boolean;
+  evidence_found: boolean;
+  safety_shown_first: boolean;
+}
+export interface MvpAbstentionContract {
+  reason_code: "IMAGE_UNCLEAR" | "QUESTION_AMBIGUOUS" | "PART_UNCERTAIN" | "LOW_CONFIDENCE" | "NO_REFERENCE_IN_MANUAL" | "WARNINGS_UNAVAILABLE";
+  message: string;
+}
+export interface MvpErrorContract {
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
 export interface ChatRequest {
   message?: string;
   image_base64?: string | null;
@@ -148,9 +188,21 @@ export interface ChatRequest {
   conversation_id?: string | null;
   history?: ChatTurn[];
   mode?: "auto" | "describe" | "identify";
+  input_mode?: "voice" | "text";
 }
 
 export interface ChatResponse {
+  request_id: string;
+  status: "ok" | "abstained" | "error";
+  simulated: boolean;
+  part: MvpPartContract | null;
+  question: MvpQuestionContract | null;
+  safety_warnings: MvpSafetyWarningContract[];
+  answer: MvpAnswerContract | null;
+  sources: MvpSourceContract[];
+  validation: MvpValidationContract | null;
+  abstention: MvpAbstentionContract | null;
+  error: MvpErrorContract | null;
   message_ar: string;
   conversation_id?: string | null;
   source: ChatSource;
