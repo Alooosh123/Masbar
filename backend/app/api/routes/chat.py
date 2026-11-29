@@ -3,7 +3,11 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 
 from app.deps import get_chat_service, get_conversation_store
-from app.domain.api_models import (\n    ChatRequest, ChatResponse, ChatTurn, MvpPartContract, MvpQuestionContract,\n    MvpSafetyWarningContract, MvpSourceContract, MvpAnswerContract, MvpAnswerStepContract,\n    MvpValidationContract, MvpAbstentionContract,\n)
+from app.domain.api_models import (
+    ChatRequest, ChatResponse, ChatTurn, MvpPartContract, MvpQuestionContract,
+    MvpSafetyWarningContract, MvpSourceContract, MvpAnswerContract, MvpAnswerStepContract,
+    MvpValidationContract, MvpAbstentionContract,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["chat"])
