@@ -182,6 +182,57 @@ class TtsRequest(BaseModel):
     voice: str | None = None
 
 
+class MvpPartContract(BaseModel):
+    name: str | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    confirmed: bool = False
+
+
+class MvpQuestionContract(BaseModel):
+    text: str | None = None
+    input_mode: Literal["voice", "text"] = "text"
+
+
+class MvpSourceContract(BaseModel):
+    manual: str
+    page: int
+
+
+class MvpSafetyWarningContract(BaseModel):
+    text: str
+    source: MvpSourceContract | None = None
+
+
+class MvpAnswerStepContract(BaseModel):
+    order: int
+    text: str
+    source: MvpSourceContract | None = None
+
+
+class MvpAnswerContract(BaseModel):
+    steps: list[MvpAnswerStepContract] = Field(default_factory=list)
+
+
+class MvpValidationContract(BaseModel):
+    identity_confirmed: bool
+    evidence_found: bool
+    safety_shown_first: bool
+
+
+class MvpAbstentionContract(BaseModel):
+    reason_code: Literal[
+        "IMAGE_UNCLEAR", "QUESTION_AMBIGUOUS", "PART_UNCERTAIN",
+        "LOW_CONFIDENCE", "NO_REFERENCE_IN_MANUAL", "WARNINGS_UNAVAILABLE"
+    ]
+    message: str
+
+
+class MvpErrorContract(BaseModel):
+    code: str
+    message: str
+    retryable: bool
+
+
 class ChatResponse(BaseModel):
     message_ar: str
     conversation_id: str | None = None
