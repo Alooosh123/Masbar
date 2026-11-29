@@ -32,6 +32,11 @@ async def identify_component(
     return await get_assistant().identify(session_id, req)
 
 
+@router.post("/{session_id}/confirm", response_model=AssistantResponse)
+def confirm_identification(session_id: str) -> AssistantResponse:
+    return get_assistant().confirm_identification(session_id)
+
+
 @router.post("/{session_id}/loto", response_model=AssistantResponse)
 def confirm_loto(session_id: str, req: LotoConfirmRequest) -> AssistantResponse:
     return get_assistant().confirm_loto(session_id, req)

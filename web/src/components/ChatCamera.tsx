@@ -7,7 +7,7 @@ import {
 } from "./Icons";
 
 interface Props {
-  onCapture: (imageBase64: string) => void;
+  onCapture: (imageBase64: string, mode: "describe" | "identify") => void;
   onClose: () => void;
 }
 
@@ -81,7 +81,7 @@ export function ChatCamera({ onCapture, onClose }: Props) {
   }, [facing, attempt]);
 
   const capture = useCallback(
-    () => {
+    (mode: "describe" | "identify") => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (!video || !canvas || !ready || video.videoWidth === 0) {
@@ -104,7 +104,7 @@ export function ChatCamera({ onCapture, onClose }: Props) {
       }
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-      onCapture(dataUrl);
+      onCapture(dataUrl, mode);
     },
     [onCapture, ready]
   );
@@ -175,16 +175,24 @@ export function ChatCamera({ onCapture, onClose }: Props) {
         <button
           type="button"
           className="chat-capture-btn primary"
-          onClick={capture}
+          onClick={() => capture("describe")}
           disabled={!ready}
         >
           <CameraIcon size={20} />
-          التقاط الصورة
+          فهم الصورة ووصفها
+        </button>
+        <button
+          type="button"
+          className="chat-capture-btn"
+          onClick={() => capture("identify")}
+          disabled={!ready}
+        >
+          تحديد قطعة من قاعدة المعدات
         </button>
       </div>
 
       <footer className="chat-camera-foot">
-        <span>التقاط صورة لتحديد المعدات المدعومة. إذا لم تكن واضحة، سيطلب مسبار إعادة التصوير.</span>
+        <span>يمكنك وصف الصورة عبر الذكاء الاصطناعي أو تحديد قطعة ضمن المعدات المدعومة.</span>
         <button
           type="button"
           className="chat-camera-flip"

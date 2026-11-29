@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -76,6 +77,7 @@ class IdentifiedComponent(BaseModel):
     )
     identification_source: IdentificationSource
     verification_status: str = "sample"
+    confirmed: bool = False
 
 
 class ARVisualCue(BaseModel):
@@ -153,6 +155,7 @@ class AssistantResponse(BaseModel):
     procedure_blocked_reason_ar: str | None = None
     abstained: bool = False
     abstention_reason_ar: str | None = None
+    simulated: bool = False
 
 
 class SessionAuditResponse(BaseModel):
@@ -173,6 +176,7 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=100)
     history: list[ChatTurn] = Field(default_factory=list)
     mode: Literal["auto", "describe", "identify"] = "auto"
+    input_mode: Literal["voice", "text"] = "text"
 
 
 class TtsRequest(BaseModel):
@@ -180,7 +184,70 @@ class TtsRequest(BaseModel):
     voice: str | None = None
 
 
+class MvpPartContract(BaseModel):
+    name: str | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    confirmed: bool = False
+
+
+class MvpQuestionContract(BaseModel):
+    text: str | None = None
+    input_mode: Literal["voice", "text"] = "text"
+
+
+class MvpSourceContract(BaseModel):
+    manual: str
+    page: int
+
+
+class MvpSafetyWarningContract(BaseModel):
+    text: str
+    source: MvpSourceContract | None = None
+
+
+class MvpAnswerStepContract(BaseModel):
+    order: int
+    text: str
+    source: MvpSourceContract | None = None
+
+
+class MvpAnswerContract(BaseModel):
+    steps: list[MvpAnswerStepContract] = Field(default_factory=list)
+
+
+class MvpValidationContract(BaseModel):
+    identity_confirmed: bool
+    evidence_found: bool
+    safety_shown_first: bool
+
+
+class MvpAbstentionContract(BaseModel):
+    reason_code: Literal[
+        "IMAGE_UNCLEAR", "QUESTION_AMBIGUOUS", "PART_UNCERTAIN",
+        "LOW_CONFIDENCE", "NO_REFERENCE_IN_MANUAL", "WARNINGS_UNAVAILABLE"
+    ]
+    message: str
+
+
+class MvpErrorContract(BaseModel):
+    code: str
+    message: str
+    retryable: bool
+
+
 class ChatResponse(BaseModel):
+    # Stable MVP response envelope; legacy fields remain for the existing UI.
+    request_id: str = Field(default_factory=lambda: str(uuid4()))
+    status: Literal["ok", "abstained", "error"] = "ok"
+    simulated: bool = False
+    part: MvpPartContract | None = None
+    question: MvpQuestionContract | None = None
+    safety_warnings: list[MvpSafetyWarningContract] = Field(default_factory=list)
+    answer: MvpAnswerContract | None = None
+    sources: list[MvpSourceContract] = Field(default_factory=list)
+    validation: MvpValidationContract | None = None
+    abstention: MvpAbstentionContract | None = None
+    error: MvpErrorContract | None = None
     message_ar: str
     conversation_id: str | None = None
     source: Literal["assistant", "general", "vision", "system"]

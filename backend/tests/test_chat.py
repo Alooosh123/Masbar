@@ -35,6 +35,12 @@ def _chat(client, message: str = "", **extra) -> dict:
     return response.json()
 
 
+def _confirm_part(client, session_id: str) -> dict:
+    response = client.post(f"/api/v1/sessions/{session_id}/confirm")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def _use_fake_chat(monkeypatch) -> FakeChat:
     fake = FakeChat()
     monkeypatch.setattr(get_chat_service(), "chat", fake)
@@ -47,6 +53,48 @@ def test_welcome_lists_equipment_and_quick_replies(client):
     assert len(body["equipment"]) == 2
     assert any("ابدأ جلسة" in reply for reply in body["quick_replies"])
     assert "الكاميرا" in " ".join(body["quick_replies"])
+
+
+def test_chat_response_has_stable_prd_contract_for_missing_question(client):
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+    assert body["request_id"]
+    assert body["status"] == "abstained"
+    assert body["simulated"] is False
+    assert body["part"] is None
+    assert body["question"] == {"text": None, "input_mode": "text"}
+    assert body["safety_warnings"] == []
+    assert body["answer"] is None
+    assert body["sources"] == []
+    assert body["validation"] is None
+    assert body["abstention"]["reason_code"] == "QUESTION_AMBIGUOUS"
+    assert body["error"] is None
+
+
+def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
+    body = _chat(
+        client,
+        "ما هذه القطعة في محرك C15؟",
+        image_base64="AA==",
+        mode="identify",
+        input_mode="voice",
+    )
+    assert body["status"] == "ok"
+    assert body["simulated"] is True
+    assert body["part"] is not None
+    assert body["part"]["confirmed"] is False
+    assert body["question"] == {"text": "ما هذه القطعة في محرك C15؟", "input_mode": "voice"}
+    assert body["validation"]["identity_confirmed"] is False
+    assert body["validation"]["evidence_found"] is False
+    assert body["answer"] is None
+    assert body["sources"] == []
+    assert body["abstention"] is None
+    assert body["error"] is None
+
+def test_image_without_question_abstains(client):
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+    assert body["abstained"] is True
+    assert body["session"] is None
+    assert "السؤال" in body["message_ar"]
 
 
 def test_camera_and_microphone_actions(client):
@@ -85,12 +133,16 @@ def test_identify_by_part_number_from_chat(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     body = _chat(client, "حدد القطعة 312-5620", session_id=session_id)
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
+    assert body["session"]["identified_component"]["confirmed"] is False
     assert body["session"]["current_step"] is None
     assert body["session"]["procedure_available"] is False
-    assert body["session"]["safety_lockout"]["source_status"] == "unverified"
-    assert body["session"]["safety_lockout"]["checklist"] == []
+    assert body["session"]["safety_lockout"] is None
+    confirmed = _confirm_part(client, session_id)
+    assert confirmed["identified_component"]["confirmed"] is True
+    assert confirmed["safety_lockout"]["source_status"] == "unverified"
+    assert confirmed["safety_lockout"]["checklist"] == []
 
 
 def test_unverified_torque_and_loto_are_blocked_in_chat(client):
@@ -99,10 +151,12 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     identified = _chat(client, "حدد القطعة 312-5620", session_id=session_id)
 
     assert identified["session"]["procedure_available"] is False
-    assert identified["session"]["safety_lockout"]["checklist"] == []
+    assert identified["session"]["safety_lockout"] is None
+    confirmed = _confirm_part(client, session_id)
+    assert confirmed["safety_lockout"]["checklist"] == []
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
-    assert blocked["session"]["state"] == "AWAITING_LOTO"
+    assert blocked["session"]["state"] == "IDENTIFIED"
     assert "إيقاف آمن" in blocked["message_ar"]
     assert "45" not in blocked["message_ar"]
 
@@ -125,6 +179,10 @@ def test_next_step_from_chat_is_blocked_for_unverified_component(client):
     session_id = start["session"]["session_id"]
     _chat(client, "312-5620", session_id=session_id)
 
+    before_confirmation = _chat(client, "الخطوة التالية", session_id=session_id)
+    assert before_confirmation["abstained"] is True
+    _confirm_part(client, session_id)
+
     body = _chat(client, "الخطوة التالية", session_id=session_id)
     assert body["session"]["current_step"] is None
     assert body["session"]["procedure_available"] is False
@@ -145,21 +203,22 @@ def test_voice_loto_confirmation_is_rejected(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     _chat(client, "حدد القطعة 312-5620", session_id=session_id)
+    _confirm_part(client, session_id)
 
     body = _chat(client, "تم العزل", session_id=session_id)
     assert "غير معتمدة" in body["message_ar"]
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["procedure_available"] is False
     assert body["abstained"] is True
 
 
-def test_out_of_scope_general_chat_abstains(client, monkeypatch):
+def test_general_chat_uses_configured_provider(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "tell me a joke")
-    assert body["source"] == "system"
-    assert body["abstained"] is True
-    assert "خارج نطاق" in body["message_ar"]
-    assert fake.calls == []
+    assert body["source"] == "general"
+    assert body["abstained"] is False
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert len(fake.calls) == 1
 
 
 def test_manual_search_disabled_abstains_with_authentication_guidance(client):
@@ -168,12 +227,13 @@ def test_manual_search_disabled_abstains_with_authentication_guidance(client):
     assert "المصادقة والصلاحيات" in body["message_ar"]
 
 
-def test_image_defaults_to_identification_not_general_description(client, monkeypatch):
+def test_image_without_question_is_rejected_before_identification(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "", image_base64="AA==")
     assert body["source"] == "system"
-    assert len(body["equipment"]) == 2
-    assert "اختر المعدة" in body["message_ar"]
+    assert body["abstained"] is True
+    assert "السؤال" in body["message_ar"]
+    assert body["equipment"] == []
     assert fake.calls == []
 
 
@@ -218,8 +278,9 @@ def test_explicit_image_identification_uses_grounded_part(client, monkeypatch):
         mode="identify",
         session_id=session_id,
     )
-    assert body["session"]["state"] == "AWAITING_LOTO"
+    assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
+    _confirm_part(client, session_id)
     assert fake.calls == []  # identification never goes through the LLM
 
 
@@ -237,20 +298,69 @@ def test_chat_unhandled_provider_exception_returns_safe_service_error(client, mo
     assert "private provider stack trace" not in response.text
 
 
-def test_out_of_scope_request_does_not_expose_model_internal_text(client, monkeypatch):
+def test_conceptual_industrial_question_uses_provider_without_leaking_internal_text(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "اشرح معنى لوحة التحكم بشكل مبسط.")
-    assert body["abstained"] is True
+    assert body["abstained"] is False
+    assert body["source"] == "general"
     assert "User asks" not in body["message_ar"]
     assert "We should respond" not in body["message_ar"]
-    assert fake.calls == []
+    assert len(fake.calls) == 1
 
 
 def test_unverified_part_number_is_not_presented_as_oem_citation(client):
     start = _chat(client, "ابدأ جلسة على C15")
     session_id = start["session"]["session_id"]
     _chat(client, "حدد القطعة 312-5620", session_id=session_id)
+    _confirm_part(client, session_id)
     body = _chat(client, "ما رقم القطعة؟", session_id=session_id)
     assert body["abstained"] is True
     assert "SENR9834-08" not in body["message_ar"]
     assert "تجريبي" in body["message_ar"]
+
+
+def test_general_questions_are_answered_by_configured_chat_provider(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+    body = _chat(client, "اشرح لي باختصار ما وظيفة المضخة؟")
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert body["source"] == "general"
+    assert not body["abstained"]
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["message"] == "اشرح لي باختصار ما وظيفة المضخة؟"
+
+
+def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+    body = _chat(
+        client,
+        "صف ما يظهر في الصورة",
+        image_base64="AA==",
+        mode="describe",
+    )
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert body["source"] == "vision"
+    assert not body["abstained"]
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["image_base64"] == "AA=="
+    assert fake.calls[0]["describe"] is True
+
+def test_general_chat_reports_missing_provider_configuration(client, monkeypatch):
+    service = get_chat_service()
+    monkeypatch.setattr(service, "chat", None)
+    body = _chat(client, "اشرح ما هو نظام PLC")
+    assert body["abstained"] is True
+    assert "COHERE_API_KEY" in body["message_ar"]
+    assert "مزود المحادثة غير مهيأ" in body["abstention_reason_ar"]
+
+
+def test_image_description_reports_missing_provider_configuration(client, monkeypatch):
+    service = get_chat_service()
+    monkeypatch.setattr(service, "chat", None)
+    body = _chat(
+        client,
+        "صف هذه الصورة",
+        image_base64="AA==",
+        mode="describe",
+    )
+    assert body["abstained"] is True
+    assert "فهم الصور غير مهيأة" in body["message_ar"]

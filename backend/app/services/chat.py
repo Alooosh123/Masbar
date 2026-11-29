@@ -215,22 +215,21 @@ class ChatService:
         if not message and not has_image:
             return self._welcome()
 
+        if has_image and not message:
+            return ChatResponse(
+                message_ar="وصلت الصورة لكن لم يصل السؤال. اكتب سؤالك أو أرسل سؤالًا صوتيًا مع الصورة حتى أتمكن من متابعة الرحلة.",
+                source="system",
+                session=self._safe_session(session),
+                abstained=True,
+                abstention_reason_ar="السؤال مطلوب مع الصورة وفق متطلبات MVP.",
+                quick_replies=["اكتب سؤالك", "ابدأ الاستماع"],
+            )
+
         # Explicit UI modes win over text heuristics.
         if has_image and req.mode == "identify":
             return await self._identify(req, session, message, from_image=True)
         if has_image and req.mode == "describe":
-            return ChatResponse(
-                message_ar=(
-                    "وصف الصور العام خارج نطاق مسبار. أرسل صورة لتحديد إحدى المعدات المدعومة "
-                    "أو أعد التقاط صورة أوضح."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                equipment=self.assistant.list_equipment() if session is None else [],
-                quick_replies=["ما المعدات المدعومة؟", "افتح الكاميرا"],
-                abstained=True,
-                abstention_reason_ar="الصورة لم تُرسل في وضع تحديد المعدات.",
-            )
+            return await self._describe_image(req, session, message)
 
         if self._is_close_camera(message):
             return ChatResponse(
@@ -293,32 +292,25 @@ class ChatService:
         # Maintenance questions that are not handled by deterministic safety
         # commands must use the approved manual index, never general chat.
         if self._is_maintenance_query(message) and not self._needs_grounded_answer(message):
-            if session is None:
+            if self._is_symptom_query(message):
                 equipment = self.assistant.list_equipment()
                 return ChatResponse(
                     message_ar=(
-                        "أحتاج أولاً إلى صورة وتأكيد المعدة حتى أبحث في دليلها المعتمد. "
-                        "لا أستخدم قاعدة معرفة عامة لإعطاء معلومات صيانة."
+                        "هذا يبدو سؤال تشخيص عطل أو حالة تشغيل. لا أقدّم تشخيصًا تخمينيًا؛ "
+                        "اختر المعدة وأرسل صورة/بيانات الحالة حتى نستخدم الأدلة المناسبة."
                     ),
                     source="system",
-                    equipment=equipment,
-                    quick_replies=self._equipment_quick_replies(equipment),
-                    abstained=True,
-                    abstention_reason_ar="لا توجد معدة مؤكدة لتقييد البحث في دليلها.",
-                )
-            if not self.settings.manual_search_available:
-                return ChatResponse(
-                    message_ar=(
-                        "البحث في دليل الصيانة غير متاح حالياً. لم أستخدم المحادثة العامة "
-                        "لإعطاء معلومات صيانة؛ تحقق من إعدادات الوصول ثم أعد السؤال."
-                    ),
-                    source="system",
+                    equipment=equipment if session is None else [],
                     session=self._safe_session(session),
-                    quick_replies=self._base_quick_replies(session),
+                    quick_replies=self._equipment_quick_replies(equipment) if session is None else self._base_quick_replies(session),
                     abstained=True,
-                    abstention_reason_ar="خدمة البحث في دليل الصيانة غير مفعلة.",
+                    abstention_reason_ar="يلزم تحديد المعدة وتوفير أدلة موثوقة قبل تشخيص الحالة.",
                 )
-            return await self._manual_search_reply(session, message)
+            if self.settings.manual_search_available and session is not None:
+                return await self._manual_search_reply(session, message)
+            # Conceptual/non-operational questions can be answered by the AI.
+            # Fault diagnosis, procedures, torque, part numbers and LOTO remain
+            # routed through the verified evidence gate below.
 
         # Safety-critical deterministic commands continue through the existing
         # verified knowledge/safety gate.
@@ -984,18 +976,83 @@ class ChatService:
     async def _general_reply(
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
-        # General-purpose conversation is intentionally outside the locked MVP.
-        # Do not call the LLM for unrelated requests.
+        if self.chat is None:
+            return ChatResponse(
+                message_ar=(
+                    "خدمة الإجابة الذكية غير مهيأة حالياً. أضف مفتاح مزود الذكاء "
+                    "في إعدادات الخادم (COHERE_API_KEY) وحدد CHAT_PROVIDER=cohere، "
+                    "ثم أعد تشغيل Backend. لا أريد إظهار ردود وهمية على أنها إجابات حقيقية."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="مزود المحادثة غير مهيأ.",
+            )
+        reply = await self.chat.reply(
+            message=message,
+            history=[{"role": turn.role, "content": turn.content} for turn in req.history],
+            context=self._context(session),
+        )
+        if reply.error or not reply.text.strip():
+            return ChatResponse(
+                message_ar=(
+                    "تعذر الحصول على إجابة من مزود الذكاء الاصطناعي. تحقق من المفتاح "
+                    "والاتصال واسم النموذج ثم أعد المحاولة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="فشل الاتصال بمزود المحادثة.",
+            )
         return ChatResponse(
-            message_ar=(
-                "هذا الطلب خارج نطاق مسبار. أستطيع تحديد المعدات المدعومة من الصور، "
-                "والبحث في دليل الصيانة المطابق، أو الامتناع عندما لا تتوفر أدلة كافية."
-            ),
-            source="system",
+            message_ar=reply.text.strip(),
+            source="general",
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
-            abstained=True,
-            abstention_reason_ar="الطلب لا يندرج ضمن ميزات MVP المعتمدة.",
+        )
+
+    async def _describe_image(
+        self, req: ChatRequest, session: Session | None, message: str
+    ) -> ChatResponse:
+        if self.chat is None:
+            return ChatResponse(
+                message_ar=(
+                    "وصلت الصورة إلى التطبيق، لكن خدمة فهم الصور غير مهيأة. "
+                    "أضف COHERE_API_KEY إلى إعدادات الخادم، وتأكد من ضبط VISION_MODEL "
+                    "على نموذج يدعم الصور، ثم أعد تشغيل Backend."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="مزود الرؤية غير مهيأ.",
+            )
+        reply = await self.chat.reply(
+            message=message or "صف الصورة بالعربية واذكر ما يمكن ملاحظته بوضوح دون تخمين.",
+            history=[{"role": turn.role, "content": turn.content} for turn in req.history],
+            context=self._context(session),
+            image_base64=req.image_base64,
+            describe=True,
+        )
+        if reply.error or not reply.text.strip():
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحليل الصورة عبر مزود الرؤية. تحقق من مفتاح API ونموذج الرؤية "
+                    "والاتصال، ثم أعد إرسال الصورة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=["أعد إرسال الصورة", "اكتب وصفًا لما يظهر"],
+                abstained=True,
+                abstention_reason_ar="فشل مزود تحليل الصور.",
+            )
+        return ChatResponse(
+            message_ar=reply.text.strip(),
+            source="vision",
+            session=self._safe_session(session),
+            quick_replies=["حدد القطعة من الصورة", "اسأل عن الجزء الظاهر"],
         )
 
     # ------------------------------------------------------------------ helpers
@@ -1251,6 +1308,15 @@ class ChatService:
             "ضغط", "تبريد", "شحوم", "تزييت",
         )
         return any(term_in_text(message, term) for term in terms)
+
+    def _is_symptom_query(self, message: str) -> bool:
+        symptom_terms = (
+            "low", "high", "drop", "leak", "overheat", "noise", "vibration",
+            "not working", "not running", "won't", "doesn't", "fault", "failure",
+            "منخفض", "مرتفع", "ضعف", "تسريب", "تهريب", "حراره", "سخونه",
+            "اهتزاز", "صوت", "لا يعمل", "ما يشتغل", "عطل", "خلل",
+        )
+        return any(term_in_text(message, term) for term in symptom_terms)
 
     def _needs_grounded_answer(self, message: str) -> bool:
         return any(term_in_text(message, term) for term in _GROUNDED_TERMS)

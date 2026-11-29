@@ -30,6 +30,7 @@ class Session:
     confidence: float = 0.0
     bounding_box: tuple[float, float, float, float] | None = None
     identification_source: IdentificationSource | None = None
+    part_confirmed: bool = False
     loto_confirmed: bool = False
     confirmed_items: set[str] = field(default_factory=set)
     step_index: int = 1
@@ -103,6 +104,7 @@ class SessionStore:
                 if session.identification_source is not None
                 else None
             ),
+            "part_confirmed": session.part_confirmed,
             "loto_confirmed": session.loto_confirmed,
             "confirmed_items": sorted(session.confirmed_items),
             "step_index": session.step_index,
@@ -126,6 +128,7 @@ class SessionStore:
             confidence=float(data.get("confidence", 0.0)),
             bounding_box=tuple(float(value) for value in box) if box else None,
             identification_source=IdentificationSource(source) if source else None,
+            part_confirmed=bool(data.get("part_confirmed", False)),
             loto_confirmed=bool(data.get("loto_confirmed", False)),
             confirmed_items=set(data.get("confirmed_items", [])),
             step_index=int(data.get("step_index", 1)),

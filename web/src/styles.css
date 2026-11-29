@@ -4472,3 +4472,45 @@ body, #root { overflow-x: hidden; }
   .chat-history-btn { min-height: 40px; }
   .chat-tool-btn, .chat-send-btn { width: 44px; min-width: 44px; height: 44px; }
 }
+
+
+/* PRD simulation label and technician confirmation gate. */
+.chat-simulation-label {
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  color: var(--muted);
+  background: var(--panel-solid);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* PRD gate: technician must confirm the identified part before safety/procedure UI. */
+.part-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel-solid);
+}
+.part-confirmation p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.part-confirmation button {
+  align-self: flex-start;
+}
+
+
+.auth-dev-bypass {
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  text-align: center;
+  font-size: 0.82rem;
+}
