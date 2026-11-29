@@ -55,6 +55,42 @@ def test_welcome_lists_equipment_and_quick_replies(client):
     assert "الكاميرا" in " ".join(body["quick_replies"])
 
 
+def test_chat_response_has_stable_prd_contract_for_missing_question(client):
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+    assert body["request_id"]
+    assert body["status"] == "abstained"
+    assert body["simulated"] is False
+    assert body["part"] is None
+    assert body["question"] == {"text": None, "input_mode": "text"}
+    assert body["safety_warnings"] == []
+    assert body["answer"] is None
+    assert body["sources"] == []
+    assert body["validation"] is None
+    assert body["abstention"]["reason_code"] == "QUESTION_AMBIGUOUS"
+    assert body["error"] is None
+
+
+def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
+    body = _chat(
+        client,
+        "ما هذه القطعة؟",
+        image_base64="AA==",
+        mode="identify",
+        input_mode="voice",
+    )
+    assert body["status"] == "ok"
+    assert body["simulated"] is True
+    assert body["part"] is not None
+    assert body["part"]["confirmed"] is False
+    assert body["question"] == {"text": "ما هذه القطعة؟", "input_mode": "voice"}
+    assert body["validation"]["identity_confirmed"] is False
+    assert body["validation"]["evidence_found"] is False
+    assert body["answer"] is None
+    assert body["sources"] == []
+    assert body["abstention"] is None
+    assert body["error"] is None
+
+
 def test_image_without_question_abstains(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
     assert body["abstained"] is True
