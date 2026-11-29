@@ -36,7 +36,7 @@ def format_claim_answer(data: dict[str, Any], question: str) -> str:
     normalized = q.replace("c15 acert", "c15").replace("caterpillar", "cat")
     spec_terms = ("spec", "resistance", "diagnostic", "diagnostics", "repair", "remove", "installation", "procedure", "maintenance", "torque", "عزم", "مواصفات", "مقاومه", "مقاومة", "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة", "اجراء", "إجراء")
     app_terms = ("compat", "fitment", "application", "applies", "c15", "c6.4", "c6.6", "c9", "320d", "محرك", "يناسب", "توافق", "انطباق", "320")
-    identity_terms = ("what", "identify", "identity", "name", "part", "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع")
+    identity_terms = ("identify", "identity", "name", "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع")
     if any(term in normalized for term in spec_terms):
         selected = [c for c in claims if c["type"] in {"specification", "diagnostics", "procedure", "torque"}]
     elif any(term in normalized for term in app_terms):
