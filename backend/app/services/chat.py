@@ -274,8 +274,12 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
-        # Preliminary component notes are retrieved from the existing KB record.
-        # This narrow path never delegates unsupported maintenance facts to the LLM.
+        # Structured claim statuses for 312-5620 are deterministic and take priority.
+        claim_reply = self._structured_claim_reply(message, session)
+        if claim_reply is not None:
+            return claim_reply
+
+        # Preserve the original preliminary-note handling for other targeted questions.
         component_reply = self._preliminary_component_reply(message, session)
         if component_reply is not None:
             return component_reply
@@ -937,10 +941,10 @@ class ChatService:
         )
 
 
-    def _preliminary_component_reply(
+    def _structured_claim_reply(
         self, message: str, session: Session | None
     ) -> ChatResponse | None:
-        """Surface structured claims for 312-5620 before any generative answer."""
+        """Surface the status matrix for targeted 312-5620 claim questions."""
         record = self._find_part(message)
         explicitly_mentions_target = record is not None and record.part_number == TARGET_PART
         if not explicitly_mentions_target and session is not None and session.part_number == TARGET_PART:
@@ -995,6 +999,63 @@ class ChatService:
                 "يلزم مصدر OEM مطابق."
                 if operational or data.get("overall_status") == "CONFLICT_UNRESOLVED"
                 else None
+            ),
+        )
+
+    def _preliminary_component_reply(
+        self, message: str, session: Session | None
+    ) -> ChatResponse | None:
+        """Return the relevant section of a selected component's preliminary KB note."""
+        record = self._find_part(message)
+        if record is None and session is not None and session.part_number:
+            record = self.kb.get_component(session.part_number)
+        if record is None or record.part_number != "312-5620" or not record.notes_ar:
+            return None
+
+        normalized = normalize_arabic(message)
+        categories = (
+            ("الوظيفة", ("function", "purpose", "وظيفه", "وظيفة", "دور", "يعمل")),
+            ("الأعراض", ("symptom", "symptoms", "اعراض", "أعراض", "مؤشرات", "علامات")),
+            ("الفحص الأولي", ("initial inspection", "inspect", "inspection", "فحص", "افحص", "معاينه", "معاينة")),
+            ("الفك والتركيب", ("remove", "removal", "replace", "replacement", "installation", "install", "فك", "تركيب", "استبدال")),
+        )
+        selected = None
+        for heading, terms in categories:
+            if any(term_in_text(normalized, term) for term in terms):
+                selected = heading
+                break
+        if selected is None:
+            return None
+
+        section = ""
+        prefix = selected + ":"
+        for line in record.notes_ar.splitlines():
+            if line.startswith(prefix):
+                section = line[len(prefix):].strip()
+                break
+        if not section:
+            return None
+
+        safety_note = (
+            "تنبيه: هذه ملاحظة أولية غير معتمدة وليست دليلاً رسمياً. "
+            "اسم القطعة ونظامها وانطباقها على ترتيب المحرك لم تُتحقق بعد."
+        )
+        blocked = selected in {"الفك والتركيب", "العزم والمواصفات"}
+        message_ar = f"المعرفة المسترجعة للقطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
+        if blocked:
+            message_ar += (
+                " لا تبدأ الفك أو التركيب أو الضبط. راجع دليل Caterpillar الرسمي "
+                "المطابق لرقم ترتيب المحرك والرقم التسلسلي."
+            )
+        return ChatResponse(
+            message_ar=message_ar,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=blocked,
+            abstention_reason_ar=(
+                "لا توجد تعليمات أو مواصفات موثقة؛ تم الامتناع عن تقديم إجراء تنفيذي."
+                if blocked else None
             ),
         )
 
