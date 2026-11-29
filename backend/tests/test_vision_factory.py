@@ -2,6 +2,7 @@ import pytest
 
 from app.adapters.vision.cohere_vlm import CohereVisionAdapter
 from app.adapters.vision.factory import build_vision_adapter
+from app.adapters.vision.openai_vlm import OpenAIVisionAdapter
 from app.core.config import Settings, get_settings
 from app.knowledge.loader import load_knowledge_base
 
@@ -12,11 +13,7 @@ def kb():
 
 
 def test_cohere_requires_a_key(kb):
-    settings = Settings(
-        vision_provider="cohere",
-        cohere_api_key=None,
-        vision_model=None,
-    )
+    settings = Settings(vision_provider="cohere", cohere_api_key=None, vision_model=None)
     with pytest.raises(RuntimeError, match="COHERE_API_KEY"):
         build_vision_adapter(kb, settings)
 
@@ -29,16 +26,49 @@ def test_cohere_uses_provider_defaults(kb):
         vision_model=None,
     )
     adapter = build_vision_adapter(kb, settings)
-
     assert isinstance(adapter, CohereVisionAdapter)
     assert adapter.model == "command-a-vision-07-2025"
     assert adapter.base_url == "https://api.cohere.com/v2"
 
 
-def test_unknown_provider_fails_fast(kb):
+def test_openrouter_uses_openai_compatible_adapter(kb):
     settings = Settings(
-        vision_provider="not-a-provider",
-        vision_model="some-model",
+        vision_provider="openrouter",
+        openrouter_api_key="test-openrouter-key",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        vision_model="provider/vision-model",
+        vision_timeout_seconds=17,
     )
+    adapter = build_vision_adapter(kb, settings)
+    assert isinstance(adapter, OpenAIVisionAdapter)
+    assert adapter.api_key == "test-openrouter-key"
+    assert adapter.base_url == "https://openrouter.ai/api/v1"
+    assert adapter.model == "provider/vision-model"
+    assert adapter.timeout_seconds == 17
+    assert adapter.response_format is False
+
+
+def test_openrouter_requires_a_key(kb):
+    settings = Settings(
+        vision_provider="openrouter",
+        openrouter_api_key=None,
+        vision_model="provider/vision-model",
+    )
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        build_vision_adapter(kb, settings)
+
+
+def test_openrouter_requires_a_model(kb):
+    settings = Settings(
+        vision_provider="openrouter",
+        openrouter_api_key="test-openrouter-key",
+        vision_model=None,
+    )
+    with pytest.raises(RuntimeError, match="VISION_MODEL"):
+        build_vision_adapter(kb, settings)
+
+
+def test_unknown_provider_fails_fast(kb):
+    settings = Settings(vision_provider="not-a-provider", vision_model="some-model")
     with pytest.raises(RuntimeError, match="Unsupported VISION_PROVIDER"):
         build_vision_adapter(kb, settings)

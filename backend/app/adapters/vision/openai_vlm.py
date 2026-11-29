@@ -27,12 +27,14 @@ class OpenAIVisionAdapter:
         base_url: str = "https://api.openai.com/v1",
         model: str = "gpt-4o-mini",
         timeout_seconds: float = 30.0,
+        response_format: bool = True,
     ):
         self.kb = kb
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
+        self.response_format = response_format
 
     async def identify(
         self,
@@ -40,21 +42,14 @@ class OpenAIVisionAdapter:
         equipment_model: str,
         hint: str | None = None,
     ) -> VisionResult:
+        provider = f"openai-compatible:{self.model}"
         if not image_base64:
-            return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=f"openai:{self.model}",
-                error="image_required",
-            )
+            return VisionResult(part_number=None, confidence=0.0, provider=provider, error="image_required")
 
         candidates = self.kb.components_for(equipment_model)
         if not candidates:
             return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=f"openai:{self.model}",
-                error="no_components_for_equipment",
+                part_number=None, confidence=0.0, provider=provider, error="no_components_for_equipment"
             )
 
         candidate_lines = "\n".join(
@@ -64,9 +59,8 @@ class OpenAIVisionAdapter:
             f"المعدة: {equipment_model}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
             f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اختر القطعة الظاهرة في الصورة."
+            "اختر القطعة الظاهرة في الصورة. أعد JSON صالحًا فقط."
         )
-
         image_url = image_base64
         if not image_url.startswith("data:"):
             image_url = f"data:image/jpeg;base64,{image_base64}"
@@ -74,7 +68,6 @@ class OpenAIVisionAdapter:
         payload = {
             "model": self.model,
             "temperature": 0,
-            "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {
@@ -86,6 +79,8 @@ class OpenAIVisionAdapter:
                 },
             ],
         }
+        if self.response_format:
+            payload["response_format"] = {"type": "json_object"}
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
@@ -99,31 +94,47 @@ class OpenAIVisionAdapter:
                 )
                 response.raise_for_status()
                 data = response.json()
-        except Exception as exc:  # pragma: no cover - network dependent
+        except httpx.HTTPStatusError as exc:
+            # Do not return provider response bodies: they may contain sensitive data.
             return VisionResult(
                 part_number=None,
                 confidence=0.0,
-                provider=f"openai:{self.model}",
-                error=f"vision_provider_error: {exc}",
+                provider=provider,
+                error=f"vision_provider_http_{exc.response.status_code}",
+            )
+        except httpx.TimeoutException:
+            return VisionResult(
+                part_number=None, confidence=0.0, provider=provider, error="vision_provider_timeout"
+            )
+        except (httpx.RequestError, ValueError):
+            return VisionResult(
+                part_number=None, confidence=0.0, provider=provider, error="vision_provider_unavailable"
+            )
+        except Exception:
+            return VisionResult(
+                part_number=None, confidence=0.0, provider=provider, error="vision_provider_error"
             )
 
         try:
             content = data["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                content = "".join(
+                    item.get("text", "") for item in content if isinstance(item, dict)
+                )
             parsed = json.loads(_strip_code_fences(content))
-        except Exception:
+            if not isinstance(parsed, dict):
+                raise ValueError("provider response must be a JSON object")
+        except (KeyError, IndexError, TypeError, ValueError):
             return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=f"openai:{self.model}",
-                error="invalid_provider_json",
+                part_number=None, confidence=0.0, provider=provider, error="invalid_provider_json"
             )
 
         part_number = parsed.get("part_number")
         if part_number is None:
             return VisionResult(
                 part_number=None,
-                confidence=float(parsed.get("confidence") or 0.0),
-                provider=f"openai:{self.model}",
+                confidence=_safe_confidence(parsed.get("confidence")),
+                provider=provider,
                 error="no_match",
             )
 
@@ -132,28 +143,31 @@ class OpenAIVisionAdapter:
             return VisionResult(
                 part_number=None,
                 confidence=0.0,
-                provider=f"openai:{self.model}",
+                provider=provider,
                 error="part_number_not_in_candidates",
             )
 
-        try:
-            confidence = max(0.0, min(1.0, float(parsed.get("confidence") or 0.0)))
-        except (TypeError, ValueError):
-            confidence = 0.0
-
+        label = parsed.get("label")
         return VisionResult(
             part_number=str(part_number).strip().upper(),
-            confidence=confidence,
+            confidence=_safe_confidence(parsed.get("confidence")),
             bounding_box=clamp_box(parsed.get("bounding_box")),
-            label=parsed.get("label"),
-            provider=f"openai:{self.model}",
+            label=label.strip() if isinstance(label, str) and label.strip() else None,
+            provider=provider,
         )
+
+
+def _safe_confidence(value: object) -> float:
+    try:
+        return max(0.0, min(1.0, float(value or 0.0)))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _strip_code_fences(content: str) -> str:
     if not isinstance(content, str):
         return "{}"
-    match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", content, flags=re.DOTALL)
+    match = re.search(r"\x60\x60\x60(?:json)?\s*(\{.*\})\s*\x60\x60\x60", content, flags=re.DOTALL)
     if match:
         return match.group(1)
     return content.strip()
