@@ -7,8 +7,8 @@
   "components": [
     {
       "part_number": "312-5620",
-      "english_name": "Fuel Injection Actuator Control Valve (candidate name; unverified)",
-      "arabic_name": "صمام التحكم في مشغل حقن الوقود (اسم مرشح غير مؤكد)",
+      "english_name": "Fuel Injection Actuator Control Valve",
+      "arabic_name": "صمام التحكم في مشغل حقن الوقود",
       "equipment_models": [
         "Caterpillar C15 ACERT"
       ],
