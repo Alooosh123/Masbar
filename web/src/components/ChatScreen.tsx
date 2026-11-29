@@ -757,10 +757,13 @@ export function ChatScreen() {
     void send(reply);
   }
 
-  function handleCameraCapture(image: string) {
+  function handleCameraCapture(image: string, mode: "describe" | "identify") {
     setCameraOpen(false);
     lastImageRef.current = image;
-    void send("حدد المعدات من الصورة", { image, mode: "identify" });
+    void send(
+      mode === "describe" ? "صف الصورة واذكر ما يظهر بوضوح" : "حدد المعدات من الصورة",
+      { image, mode },
+    );
   }
 
   function resetConversation() {
@@ -1105,8 +1108,16 @@ export function ChatScreen() {
                 ? "أستمع الآن… اضغط زر الإيقاف بعد انتهاء كلامك لإرسال السؤال."
                 : recognitionSupported() ? "الصوت والكاميرا يعملان من داخل المحادثة." : "التعرف الصوتي غير مدعوم في هذا المتصفح؛ استخدم الكتابة، وتأكد من السماح بالميكروفون عند استخدام متصفح يدعم الصوت.")}
           </span>
-          <span className="chat-powered">
-            {health?.chat_ready ? "Cohere + قاعدة معرفة محلية" : "قاعدة معرفة محلية"}
+          <span className="chat-powered" title="حالة مزودي الذكاء الاصطناعي">
+            {health?.chat_ready
+              ? "المحادثة الذكية: جاهزة"
+              : "المحادثة الذكية: غير مهيأة"}
+            {" · "}
+            {health?.vision_ready
+              ? "الرؤية: جاهزة"
+              : health?.vision_provider === "mock"
+                ? "الرؤية: محاكاة"
+                : "الرؤية: غير مهيأة"}
           </span>
         </div>
       </footer>
