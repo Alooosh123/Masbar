@@ -39,13 +39,13 @@ def build_vision_adapter(kb: KnowledgeBase, settings: Settings):
             api_key=settings.openrouter_api_key,
             base_url=settings.openrouter_base_url,
             model=model,
+            timeout_seconds=settings.vision_timeout_seconds,
+            response_format=False,
         )
 
     if provider == "openai":
         if not settings.openai_api_key:
-            raise RuntimeError(
-                "VISION_PROVIDER=openai but OPENAI_API_KEY is not set."
-            )
+            raise RuntimeError("VISION_PROVIDER=openai but OPENAI_API_KEY is not set.")
         return OpenAIVisionAdapter(
             kb=kb,
             api_key=settings.openai_api_key,
@@ -56,9 +56,7 @@ def build_vision_adapter(kb: KnowledgeBase, settings: Settings):
 
     if provider == "cohere":
         if not settings.cohere_api_key:
-            raise RuntimeError(
-                "VISION_PROVIDER=cohere but COHERE_API_KEY is not set."
-            )
+            raise RuntimeError("VISION_PROVIDER=cohere but COHERE_API_KEY is not set.")
         return CohereVisionAdapter(
             kb=kb,
             api_key=settings.cohere_api_key,
