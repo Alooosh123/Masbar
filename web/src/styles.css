@@ -4504,3 +4504,13 @@ body, #root { overflow-x: hidden; }
 .part-confirmation button {
   align-self: flex-start;
 }
+
+
+.auth-dev-bypass {
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  text-align: center;
+  font-size: 0.82rem;
+}
