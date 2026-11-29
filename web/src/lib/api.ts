@@ -43,21 +43,38 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 60_000
+): Promise<T> {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    const response = await fetch(`${API_URL}${path}`, {
       credentials: "include",
       headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
       ...init,
       signal: controller.signal,
     });
+
+    // Keep the timeout active until the response body is consumed. A server that
+    // sends headers but stalls while streaming JSON must not leave the UI loading.
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = payload?.detail;
+      const message =
+        typeof detail === "string"
+          ? detail
+          : detail?.message_ar || "حدث خطأ غير متوقع في الخادم.";
+      throw new ApiError(message, response.status, detail?.code);
+    }
+    return payload as T;
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new ApiError(
-        "استغرق الخادم وقتًا أطول من المتوقع. تحقق من اتصال الخدمة ثم أعد المحاولة.",
+        "انتهت مهلة الاتصال بالخادم. تحقق من الخدمة ثم أعد المحاولة.",
         408,
         "request_timeout"
       );
@@ -70,17 +87,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } finally {
     window.clearTimeout(timeoutId);
   }
-
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const detail = payload?.detail;
-    const message =
-      typeof detail === "string"
-        ? detail
-        : detail?.message_ar || "حدث خطأ غير متوقع في الخادم.";
-    throw new ApiError(message, response.status, detail?.code);
-  }
-  return payload as T;
 }
 
 export interface IdentifyPayload {
@@ -92,9 +98,9 @@ export interface IdentifyPayload {
 }
 
 export const api = {
-  health: () => request<HealthResponse>("/health"),
+  health: () => request<HealthResponse>("/health", undefined, 12_000),
 
-  me: () => request<AuthMeResponse>("/api/v1/auth/me"),
+  me: () => request<AuthMeResponse>("/api/v1/auth/me", undefined, 12_000),
 
   login: (email: string, password: string) =>
     request<{ authenticated: boolean; user: AuthUser }>("/api/v1/auth/login", {
