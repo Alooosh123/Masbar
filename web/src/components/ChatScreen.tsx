@@ -80,6 +80,7 @@ interface UiMessage {
 interface SendOptions {
   image?: string | null;
   mode?: "auto" | "describe" | "identify";
+  inputMode?: "voice" | "text";
 }
 
 let messageSequence = 0;
@@ -536,6 +537,7 @@ export function ChatScreen() {
         conversation_id: conversationId,
         history,
         mode: options?.mode ?? "auto",
+        input_mode: options?.inputMode ?? "text",
       });
       applyChatResponse(response);
     } catch (err) {
