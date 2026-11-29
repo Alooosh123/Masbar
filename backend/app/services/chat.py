@@ -351,29 +351,42 @@ class ChatService:
     # --------------------------------------------------------------- greetings
     def _is_immediate_hazard(self, message: str) -> bool:
         hazard_terms = (
-            "smoke", "burning smell", "fire", "sparking", "sparks", "unexpected movement",
-            "severe leak", "gas leak", "hot steam", "very hot", "رائحة احتراق", "دخان",
-            "حريق", "شرر", "شرارة", "حركة مفاجئة", "تسرب خطير", "بخار شديد",
+            "smoke", "burning smell", "smell of burning", "fire", "sparking", "sparks",
+            "unexpected movement", "sudden movement", "severe leak", "major leak", "gas leak",
+            "hot steam", "very hot", "رائحة احتراق", "رائحه حريق", "دخان", "حريق",
+            "شرر", "شرارة", "حركة مفاجئة", "تحرك مفاجئ", "تسرب خطير", "بخار شديد",
         )
         return any(term_in_text(message, term) for term in hazard_terms)
 
+    def _is_english_message(self, message: str) -> bool:
+        return bool(re.search(r"[A-Za-z]", message) and not re.search(r"[\u0600-\u06FF]", message))
+
     async def _no_image_diagnostic(self, req: ChatRequest, message: str) -> ChatResponse:
         """Collect symptoms conversationally; never substitute for OEM troubleshooting."""
+        english = self._is_english_message(message)
         if self._is_immediate_hazard(message):
+            hazard_text = (
+                "This description may indicate an immediate hazard. Stay away from the machine and affected area; "
+                "do not approach or attempt inspection or repair. Follow your site emergency and safety procedures, "
+                "and notify the responsible supervisor or safety team. Troubleshooting cannot continue while a hazard is present."
+                if english else
+                "أتعامل مع الوصف كمؤشر خطر محتمل. ابتعد عن المعدة والمنطقة المتأثرة، "
+                "ولا تقترب أو تحاول الفحص/الإصلاح. اتبع إجراءات الطوارئ والسلامة في موقعك، "
+                "وأبلغ المسؤول أو فريق السلامة المختص. لا يمكن إجراء تشخيص حواري أثناء وجود خطر."
+            )
             return ChatResponse(
-                message_ar=(
-                    "أتعامل مع الوصف كمؤشر خطر محتمل. ابتعد عن المعدة والمنطقة المتأثرة، "
-                    "ولا تقترب أو تحاول الفحص/الإصلاح. اتبع إجراءات الطوارئ والسلامة في موقعك، "
-                    "وأبلغ المسؤول أو فريق السلامة المختص. لا يمكن إجراء تشخيص حواري أثناء وجود خطر."
-                ),
+                message_ar=hazard_text,
                 source="system",
                 equipment=self.assistant.list_equipment(),
-                quick_replies=["هل الموقع آمن الآن؟"],
+                quick_replies=["Is the area safe now?"] if english else ["هل الموقع آمن الآن؟"],
                 abstained=True,
                 abstention_reason_ar="تم رصد وصف قد يشير إلى خطر فوري.",
             )
         if self.chat is None:
             safe_text = (
+                "We can begin symptom gathering without a photo or equipment name. What symptom did you notice, and when did it start? "
+                "I will not provide repair steps or operating values before the equipment is identified and its manual is matched."
+                if english else
                 "يمكننا بدء التشخيص بالحوار دون صورة أو اسم معدة. أخبرني أولاً: "
                 "ما العرض الذي لاحظته، ومتى بدأ؟ لا أقدّم خطوات إصلاح أو قيم تشغيل قبل "
                 "معرفة المعدة ومطابقة دليلها."
@@ -397,18 +410,25 @@ class ChatService:
             safe_text = sanitize_user_facing_text(reply.text) if reply and not reply.error else None
             if not safe_text:
                 safe_text = (
+                    "Let’s start with symptoms without assuming equipment type: what exactly did you notice, and when did it begin? "
+                    "Was there a sound, smell, alarm, or performance change?"
+                    if english else
                     "لنبدأ من الأعراض دون افتراض نوع المعدة: ما الذي لاحظته تحديداً، "
                     "ومتى بدأ؟ هل يوجد صوت أو رائحة أو إنذار أو تغير في الأداء؟"
                 )
-        safe_text += (
-            "\n\nتنبيه: هذا حوار أولي لتجميع الأعراض فقط، وليس تشخيصاً مؤكداً أو تعليمات إصلاح. "
+        safety_note = (
+            "Note: this is preliminary symptom collection, not a confirmed diagnosis or repair instruction. "
+            "Do not perform operational work; if a hazard exists, follow site safety procedures and contact qualified personnel."
+            if english else
+            "تنبيه: هذا حوار أولي لتجميع الأعراض فقط، وليس تشخيصاً مؤكداً أو تعليمات إصلاح. "
             "لا تنفذ أعمالاً تشغيلية؛ عند وجود خطر، اتبع إجراءات السلامة المحلية واستعن بمختص."
         )
+        safe_text += f"\n\n{safety_note}"
         return ChatResponse(
             message_ar=safe_text,
             source="general",
             equipment=self.assistant.list_equipment(),
-            quick_replies=["ما الذي لاحظته؟", "متى بدأ العطل؟", "هل يظهر إنذار؟"],
+            quick_replies=["What did you notice?", "When did it begin?", "Is there an alarm?"] if english else ["ما الذي لاحظته؟", "متى بدأ العطل؟", "هل يظهر إنذار؟"],
             abstained=True,
             abstention_reason_ar="لا توجد صورة أو معدة مؤكدة أو وثيقة OEM؛ الحوار لجمع الأعراض فقط.",
         )
