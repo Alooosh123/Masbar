@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+from typing import Any
 
 import httpx
 
 from app.adapters.vision.base import VisionResult, clamp_box
 from app.knowledge.loader import KnowledgeBase
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """أنت محدد قطع غيار صناعي. مهمتك اختيار القطعة المطابقة من قائمة مرشحين فقط.
 قواعد صارمة:
@@ -65,7 +69,7 @@ class OpenAIVisionAdapter:
         if not image_url.startswith("data:"):
             image_url = f"data:image/jpeg;base64,{image_base64}"
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "temperature": 0,
             "messages": [
@@ -74,7 +78,7 @@ class OpenAIVisionAdapter:
                     "role": "user",
                     "content": [
                         {"type": "text", "text": user_text},
-                        {"type": "image_url", "image_url": {"url": image_url}},
+                        {"type": "image_url", "image_url": {"url": image_url, "detail": "high"}},
                     ],
                 },
             ],
@@ -82,51 +86,58 @@ class OpenAIVisionAdapter:
         if self.response_format:
             payload["response_format"] = {"type": "json_object"}
 
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        if "openrouter.ai" in self.base_url:
+            headers["HTTP-Referer"] = "https://misbar.app"
+            headers["X-Title"] = "MISBAR Industrial Maintenance"
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json",
-                    },
+                    headers=headers,
                     json=payload,
                 )
                 response.raise_for_status()
                 data = response.json()
         except httpx.HTTPStatusError as exc:
-            # Do not return provider response bodies: they may contain sensitive data.
+            status = exc.response.status_code
+            logger.warning("Vision provider returned HTTP %s for model %s", status, self.model)
             return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=provider,
-                error=f"vision_provider_http_{exc.response.status_code}",
+                part_number=None, confidence=0.0, provider=provider,
+                error=f"vision_provider_http_{status}",
             )
         except httpx.TimeoutException:
+            logger.warning("Vision provider timed out for model %s", self.model)
             return VisionResult(
                 part_number=None, confidence=0.0, provider=provider, error="vision_provider_timeout"
             )
         except (httpx.RequestError, ValueError):
+            logger.warning("Vision provider request/JSON transport failed for model %s", self.model)
             return VisionResult(
                 part_number=None, confidence=0.0, provider=provider, error="vision_provider_unavailable"
             )
         except Exception:
+            logger.exception("Unexpected vision adapter failure for model %s", self.model)
             return VisionResult(
                 part_number=None, confidence=0.0, provider=provider, error="vision_provider_error"
             )
 
-        try:
-            content = data["choices"][0]["message"]["content"]
-            if isinstance(content, list):
-                content = "".join(
-                    item.get("text", "") for item in content if isinstance(item, dict)
-                )
-            parsed = json.loads(_strip_code_fences(content))
-            if not isinstance(parsed, dict):
-                raise ValueError("provider response must be a JSON object")
-        except (KeyError, IndexError, TypeError, ValueError):
+        parsed, parse_error = _extract_model_json(data)
+        if parsed is None:
+            # Log only structural metadata. Never log image data, prompts, keys, or model output.
+            logger.warning(
+                "Vision provider returned an unusable completion: model=%s error=%s finish_reason=%s choice_keys=%s",
+                self.model,
+                parse_error,
+                _finish_reason(data),
+                _choice_message_keys(data),
+            )
             return VisionResult(
-                part_number=None, confidence=0.0, provider=provider, error="invalid_provider_json"
+                part_number=None, confidence=0.0, provider=provider, error=parse_error
             )
 
         part_number = parsed.get("part_number")
@@ -140,10 +151,9 @@ class OpenAIVisionAdapter:
 
         allowed = {c.part_number.upper() for c in candidates}
         if str(part_number).strip().upper() not in allowed:
+            logger.warning("Vision provider selected a part outside the allowed candidate set")
             return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=provider,
+                part_number=None, confidence=0.0, provider=provider,
                 error="part_number_not_in_candidates",
             )
 
@@ -157,6 +167,58 @@ class OpenAIVisionAdapter:
         )
 
 
+def _extract_model_json(data: Any) -> tuple[dict[str, Any] | None, str]:
+    """Accept OpenAI-compatible string and multipart text content without trusting it."""
+    try:
+        choices = data["choices"]
+        if not isinstance(choices, list) or not choices:
+            return None, "provider_empty_choices"
+        message = choices[0]["message"]
+        if not isinstance(message, dict):
+            return None, "provider_invalid_message"
+        content = message.get("content")
+        if isinstance(content, dict):
+            content = content.get("text") or content.get("json")
+        elif isinstance(content, list):
+            text_parts = []
+            for item in content:
+                if isinstance(item, str):
+                    text_parts.append(item)
+                elif isinstance(item, dict):
+                    text_value = item.get("text")
+                    if isinstance(text_value, str):
+                        text_parts.append(text_value)
+                    elif isinstance(item.get("content"), str):
+                        text_parts.append(item["content"])
+            content = "\n".join(text_parts)
+        if not isinstance(content, str) or not content.strip():
+            return None, "provider_empty_content"
+        decoded = json.loads(_strip_code_fences(content))
+        if not isinstance(decoded, dict):
+            return None, "invalid_provider_json"
+        return decoded, ""
+    except (KeyError, IndexError, TypeError):
+        return None, "provider_invalid_response"
+    except ValueError:
+        return None, "invalid_provider_json"
+
+
+def _finish_reason(data: Any) -> str:
+    try:
+        value = data["choices"][0].get("finish_reason")
+        return str(value)[:40] if value is not None else "unknown"
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return "unknown"
+
+
+def _choice_message_keys(data: Any) -> list[str]:
+    try:
+        message = data["choices"][0]["message"]
+        return sorted(str(key) for key in message.keys())[:12]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return []
+
+
 def _safe_confidence(value: object) -> float:
     try:
         return max(0.0, min(1.0, float(value or 0.0)))
@@ -165,8 +227,6 @@ def _safe_confidence(value: object) -> float:
 
 
 def _strip_code_fences(content: str) -> str:
-    if not isinstance(content, str):
-        return "{}"
     match = re.search(r"\x60\x60\x60(?:json)?\s*(\{.*\})\s*\x60\x60\x60", content, flags=re.DOTALL)
     if match:
         return match.group(1)
