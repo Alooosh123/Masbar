@@ -18,6 +18,7 @@ from app.domain.api_models import (
 from app.domain.enums import SessionState
 from app.domain.kb import ComponentRecord
 from app.knowledge.loader import KnowledgeBase
+from app.knowledge.claim_validation import TARGET_PART, format_claim_answer, load_claims
 from app.safety.guard import SafetyViolation
 from app.safety.output import sanitize_user_facing_text
 from app.services.assistant import AssistantService
@@ -939,57 +940,64 @@ class ChatService:
     def _preliminary_component_reply(
         self, message: str, session: Session | None
     ) -> ChatResponse | None:
-        """Return the relevant section of a selected component's preliminary KB note."""
+        """Surface structured claims for 312-5620 before any generative answer."""
         record = self._find_part(message)
-        if record is None and session is not None and session.part_number:
-            record = self.kb.get_component(session.part_number)
-        if record is None or record.part_number != "312-5620" or not record.notes_ar:
+        explicitly_mentions_target = record is not None and record.part_number == TARGET_PART
+        if not explicitly_mentions_target and session is not None and session.part_number == TARGET_PART:
+            record = self.kb.get_component(TARGET_PART)
+        else:
+            record = record if explicitly_mentions_target else None
+        if record is None or record.part_number != TARGET_PART:
             return None
 
         normalized = normalize_arabic(message)
-        categories = (
-            ("الوظيفة", ("function", "purpose", "وظيفه", "وظيفة", "دور", "يعمل")),
-            ("الأعراض", ("symptom", "symptoms", "اعراض", "أعراض", "مؤشرات", "علامات")),
-            ("الفحص الأولي", ("initial inspection", "inspect", "inspection", "فحص", "افحص", "معاينه", "معاينة")),
-            ("الفك والتركيب", ("remove", "removal", "replace", "replacement", "installation", "install", "فك", "تركيب", "استبدال")),
+        claim_terms = (
+            "identity", "name", "part", "number", "compat", "fitment", "application",
+            "spec", "resistance", "diagnostic", "repair", "remove", "installation",
+            "procedure", "maintenance", "torque", "c15", "c6.4", "c6.6", "c9", "320d",
+            "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع", "يناسب", "توافق",
+            "انطباق", "محرك", "مواصفات", "مقاومه", "مقاومة", "تشخيص", "فحص",
+            "اصلاح", "إصلاح", "عزم", "فك", "تركيب", "صيانة", "اجراء", "إجراء",
         )
-        selected = None
-        for heading, terms in categories:
-            if any(term_in_text(normalized, term) for term in terms):
-                selected = heading
-                break
-        if selected is None:
+        if not any(term_in_text(normalized, term) for term in claim_terms):
             return None
 
-        section = ""
-        prefix = selected + ":"
-        for line in record.notes_ar.splitlines():
-            if line.startswith(prefix):
-                section = line[len(prefix):].strip()
-                break
-        if not section:
-            return None
+        data = load_claims()
+        if data is None:
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحميل سجل التحقق المنظم للقطعة 312-5620. "
+                    "امتنع مسبار عن عرض ادعاءات أو مواصفات غير متاحة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="سجل التحقق مفقود أو غير صالح؛ لا يمكن الاعتماد على بيانات بديلة.",
+            )
 
-        safety_note = (
-            "تنبيه: هذه ملاحظة أولية غير معتمدة وليست دليلاً رسمياً. "
-            "اسم القطعة ونظامها وانطباقها على ترتيب المحرك لم تُتحقق بعد."
-        )
-        blocked = selected in {"الفك والتركيب", "العزم والمواصفات"}
-        message_ar = f"المعرفة المسترجعة للقطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
-        if blocked:
+        message_ar = format_claim_answer(data, message)
+        operational = any(term_in_text(normalized, term) for term in (
+            "torque", "repair", "remove", "installation", "procedure", "maintenance",
+            "spec", "resistance", "diagnostic", "عزم", "مواصفات", "مقاومه", "مقاومة",
+            "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة", "اجراء", "إجراء",
+        ))
+        if operational:
             message_ar += (
-                " لا تبدأ الفك أو التركيب أو الضبط. راجع دليل Caterpillar الرسمي "
-                "المطابق لرقم ترتيب المحرك والرقم التسلسلي."
+                "\\n\\nامتناع عن الإجراء التنفيذي: لا توجد إجراءات أو مواصفات أو قيم تشخيص "
+                "موثقة لهذا الرقم في سجل التحقق. لا تبدأ الصيانة اعتمادًا على هذا الرد."
             )
         return ChatResponse(
             message_ar=message_ar,
             source="system",
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
-            abstained=blocked,
+            abstained=operational or data.get("overall_status") == "CONFLICT_UNRESOLVED",
             abstention_reason_ar=(
-                "لا توجد تعليمات أو مواصفات موثقة؛ تم الامتناع عن تقديم إجراء تنفيذي."
-                if blocked else None
+                "الهوية/التوافق متعارض أو المعلومات الفنية المطلوبة غير موجودة؛ "
+                "يلزم مصدر OEM مطابق."
+                if operational or data.get("overall_status") == "CONFLICT_UNRESOLVED"
+                else None
             ),
         )
 
