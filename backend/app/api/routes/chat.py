@@ -74,6 +74,8 @@ def _attach_mvp_contract(response: ChatResponse, req: ChatRequest) -> ChatRespon
             code = "NO_REFERENCE_IN_MANUAL"
         elif session and session.safety_lockout and session.safety_lockout.source_status != "verified":
             code = "WARNINGS_UNAVAILABLE"
+        elif "السؤال" in response.message_ar or "question" in response.message_ar.lower():
+            code = "QUESTION_AMBIGUOUS"
         elif not component:
             code = "PART_UNCERTAIN"
         else:
