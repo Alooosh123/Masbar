@@ -316,3 +316,29 @@ def test_unverified_part_number_is_not_presented_as_oem_citation(client):
     assert body["abstained"] is True
     assert "SENR9834-08" not in body["message_ar"]
     assert "تجريبي" in body["message_ar"]
+
+
+def test_general_questions_are_answered_by_configured_chat_provider(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+    body = _chat(client, "اشرح لي باختصار ما وظيفة المضخة؟")
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert body["source"] == "fake"
+    assert not body["abstained"]
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["message"] == "اشرح لي باختصار ما وظيفة المضخة؟"
+
+
+def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+    body = _chat(
+        client,
+        "صف ما يظهر في الصورة",
+        image_base64="AA==",
+        mode="describe",
+    )
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert body["source"] == "fake"
+    assert not body["abstained"]
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["image_base64"] == "AA=="
+    assert fake.calls[0]["describe"] is True
