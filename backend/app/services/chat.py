@@ -952,7 +952,6 @@ class ChatService:
             ("الأعراض", ("symptom", "symptoms", "اعراض", "أعراض", "مؤشرات", "علامات")),
             ("الفحص الأولي", ("initial inspection", "inspect", "inspection", "فحص", "افحص", "معاينه", "معاينة")),
             ("الفك والتركيب", ("remove", "removal", "replace", "replacement", "installation", "install", "فك", "تركيب", "استبدال")),
-            ("العزم والمواصفات", ("torque", "specification", "عزم", "مقاومه", "مقاومة", "ضغط التشغيل")),
         )
         selected = None
         for heading, terms in categories:
