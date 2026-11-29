@@ -25,6 +25,7 @@ export function AuthGate({ children }: Props) {
   // controlled by AUTH_REQUIRED; this does not create or impersonate a user.
   const devLoginBypass = import.meta.env.DEV;
   const [status, setStatus] = useState<GateStatus>("loading");
+  const [retryCount, setRetryCount] = useState(0);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,7 +72,7 @@ export function AuthGate({ children }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [devLoginBypass]);
+  }, [devLoginBypass, retryCount]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -211,7 +212,14 @@ export function AuthGate({ children }: Props) {
               <div className="auth-offline" role="alert">
                 تعذر الاتصال بالخادم حاليًا. تحقق من اتصال الإنترنت ثم أعد المحاولة.
               </div>
-              <button type="button" className="auth-retry" onClick={() => window.location.reload()}>
+              <button
+                type="button"
+                className="auth-retry"
+                onClick={() => {
+                  setStatus("loading");
+                  setRetryCount((count) => count + 1);
+                }}
+              >
                 إعادة المحاولة
               </button>
             </div>
