@@ -21,6 +21,9 @@ const ROLE_LABELS: Record<AuthUser["role"], string> = {
 };
 
 export function AuthGate({ children }: Props) {
+  // Temporarily bypass the login UI in local development only. Backend auth remains
+  // controlled by AUTH_REQUIRED; this does not create or impersonate a user.
+  const devLoginBypass = import.meta.env.DEV;
   const [status, setStatus] = useState<GateStatus>("loading");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [email, setEmail] = useState("");
@@ -31,6 +34,11 @@ export function AuthGate({ children }: Props) {
   const [showCustomerManagement, setShowCustomerManagement] = useState(false);
 
   useEffect(() => {
+    if (devLoginBypass) {
+      setUser(null);
+      setStatus("ready");
+      return;
+    }
     let cancelled = false;
 
     async function checkSession() {
@@ -63,7 +71,7 @@ export function AuthGate({ children }: Props) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [devLoginBypass]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,6 +106,11 @@ export function AuthGate({ children }: Props) {
     const canManageCustomers = user?.role === "owner" || user?.role === "admin";
     return (
       <AuthContext.Provider value={user}>
+        {devLoginBypass && (
+          <div className="auth-dev-bypass" role="status" dir="rtl">
+            وضع التطوير — واجهة تسجيل الدخول معطلة مؤقتًا. لا توجد جلسة مستخدم.
+          </div>
+        )}
         {user?.must_change_password ? (
           <ForcedPasswordChange user={user} onComplete={setUser} />
         ) : showCustomerManagement && canManageCustomers ? (
