@@ -212,13 +212,13 @@ def test_voice_loto_confirmation_is_rejected(client):
     assert body["abstained"] is True
 
 
-def test_out_of_scope_general_chat_abstains(client, monkeypatch):
+def test_general_chat_uses_configured_provider(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "tell me a joke")
-    assert body["source"] == "system"
-    assert body["abstained"] is True
-    assert "خارج نطاق" in body["message_ar"]
-    assert fake.calls == []
+    assert body["source"] == "general"
+    assert body["abstained"] is False
+    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
+    assert len(fake.calls) == 1
 
 
 def test_manual_search_disabled_abstains_with_authentication_guidance(client):
@@ -298,13 +298,14 @@ def test_chat_unhandled_provider_exception_returns_safe_service_error(client, mo
     assert "private provider stack trace" not in response.text
 
 
-def test_out_of_scope_request_does_not_expose_model_internal_text(client, monkeypatch):
+def test_conceptual_industrial_question_uses_provider_without_leaking_internal_text(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "اشرح معنى لوحة التحكم بشكل مبسط.")
-    assert body["abstained"] is True
+    assert body["abstained"] is False
+    assert body["source"] == "general"
     assert "User asks" not in body["message_ar"]
     assert "We should respond" not in body["message_ar"]
-    assert fake.calls == []
+    assert len(fake.calls) == 1
 
 
 def test_unverified_part_number_is_not_presented_as_oem_citation(client):
@@ -322,7 +323,7 @@ def test_general_questions_are_answered_by_configured_chat_provider(client, monk
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "اشرح لي باختصار ما وظيفة المضخة؟")
     assert body["message_ar"] == "هذه إجابة عامة تجريبية."
-    assert body["source"] == "fake"
+    assert body["source"] == "general"
     assert not body["abstained"]
     assert len(fake.calls) == 1
     assert fake.calls[0]["message"] == "اشرح لي باختصار ما وظيفة المضخة؟"
@@ -337,7 +338,7 @@ def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
         mode="describe",
     )
     assert body["message_ar"] == "هذه إجابة عامة تجريبية."
-    assert body["source"] == "fake"
+    assert body["source"] == "vision"
     assert not body["abstained"]
     assert len(fake.calls) == 1
     assert fake.calls[0]["image_base64"] == "AA=="
