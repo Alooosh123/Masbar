@@ -28,7 +28,7 @@ def build_chat_adapter(settings: Settings) -> CohereChatAdapter | None:
             api_key=settings.cohere_api_key,
             base_url=settings.cohere_base_url,
             chat_model=settings.chat_model,
-            vision_model=settings.vision_model or "command-a-vision-07-2025",
+            vision_model=settings.cohere_vision_model,
             timeout_seconds=settings.chat_timeout_seconds,
         )
     return None
