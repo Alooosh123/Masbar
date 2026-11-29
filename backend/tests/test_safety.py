@@ -58,47 +58,31 @@ def test_confidence_threshold_is_strict(guard):
     assert not guard.confidence_allowed(0.8499)
 
 
-def test_torque_only_for_torque_steps(guard, kb):
+def test_preliminary_component_has_no_torque_value_or_torque_step(guard, kb):
     record = kb.require_component("312-5620")
-    torque_step = record.steps[-1]
-    assert torque_step.requires_torque
-
-    assert guard.build_torque(record, record.steps[0]) is None
-    # Numeric data in demo fixtures must never be exposed as operational torque.
-    assert guard.build_torque(record, torque_step) is None
+    assert record.torque_nm is None
+    assert all(step.torque_nm is None and not step.requires_torque for step in record.steps)
+    assert all(guard.build_torque(record, step) is None for step in record.steps)
 
 
-def test_torque_provenance_requires_traceable_independent_review(kb):
-    sample_record = kb.require_component("312-5620")
-    sample_torque = SafetyGuard(kb).build_torque(sample_record, sample_record.steps[-1])
-    assert sample_torque is None
-
-    # Merely flipping status flags must not turn an unreferenced value into an approved one.
-    unreviewed_kb = deepcopy(kb)
-    unreviewed_kb.equipment_files["Caterpillar C15 ACERT"].data_status = "verified"
-    unreviewed_record = unreviewed_kb.require_component("312-5620")
-    unreviewed_record.verification_status = "verified"
-    unreviewed_torque = SafetyGuard(unreviewed_kb).build_torque(
-        unreviewed_record, unreviewed_record.steps[-1]
-    )
-    assert unreviewed_torque is None
-
-    # A verified value needs a source/page hash, model/nameplate match and two distinct reviewers.
-    verified_kb = deepcopy(kb)
-    verified_record = verified_kb.require_component("312-5620")
-    evidence = _verified_evidence(verified_record, "Caterpillar C15 ACERT")
-    verified_record.verification_status = "verified"
-    verified_record.verification_evidence = evidence
-    verified_equipment = verified_kb.equipment_files["Caterpillar C15 ACERT"]
-    verified_equipment.data_status = "verified"
-    verified_equipment.equipment_verification_evidence = evidence
-
-    verified_torque = SafetyGuard(verified_kb).build_torque(
-        verified_record, verified_record.steps[-1]
-    )
-    assert verified_torque is not None
-    assert verified_torque.verified_from_manual is True
-    assert verified_torque.source_status == "verified"
+def test_missing_preliminary_torque_stays_missing_even_if_record_flags_are_changed(kb):
+    # A fabricated evidence object or status flag cannot create a torque value
+    # when the preliminary source contains no torque specification.
+    for mark_verified in (False, True):
+        cloned = deepcopy(kb)
+        record = cloned.require_component("312-5620")
+        if mark_verified:
+            evidence = _verified_evidence(record, "Caterpillar C15 ACERT")
+            record.verification_status = "verified"
+            record.verification_evidence = evidence
+            equipment = cloned.equipment_files["Caterpillar C15 ACERT"]
+            equipment.data_status = "verified"
+            equipment.equipment_verification_evidence = evidence
+        assert record.torque_nm is None
+        assert all(
+            SafetyGuard(cloned).build_torque(record, step) is None
+            for step in record.steps
+        )
 
 
 def test_verification_evidence_requires_independent_review_and_timezone():
@@ -142,13 +126,13 @@ def test_missing_torque_is_never_invented(guard, kb):
     assert guard.build_torque(record, step) is None
 
 
-def test_loto_gate_blocks_execution(guard, kb):
+def test_preliminary_component_does_not_claim_a_component_specific_loto_checklist(guard, kb):
     record = kb.require_component("312-5620")
+    assert record.safety.loto_required is False
+    assert record.safety.checklist == []
     with pytest.raises(SafetyViolation) as exc:
-        guard.ensure_execution_allowed(record, acknowledged=False)
-    assert exc.value.code == "loto_required"
-
-    guard.ensure_execution_allowed(record, acknowledged=True)
+        guard.ensure_procedure_allowed(record, acknowledged=True)
+    assert exc.value.code == "procedure_not_verified"
 
 
 def test_unverified_safety_data_fails_closed_and_hides_sample_checklist(guard, kb):
