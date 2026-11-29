@@ -370,7 +370,7 @@ def test_3125620_function_question_uses_preliminary_knowledge(client, monkeypatc
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "What is the function of component 312-5620?")
     assert body["source"] == "system"
-    assert "غير مؤكدة" in body["message_ar"] or "غير مؤكد" in body["message_ar"]
+    assert "لم تُتحقق بعد" in body["message_ar"]
     assert "IVA" in body["message_ar"]
     assert fake.calls == []
 
@@ -406,5 +406,6 @@ def test_3125620_torque_specification_is_not_fabricated(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "What torque specification should I use for 312-5620?")
     assert body["abstained"] is True
-    assert "لا توجد قيمة عزم شد" in body["message_ar"]
+    assert "قاعدة المعرفة" in body["message_ar"]
+    assert "45" not in body["message_ar"]
     assert fake.calls == []
