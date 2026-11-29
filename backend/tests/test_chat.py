@@ -157,7 +157,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
     assert blocked["session"]["state"] == "IDENTIFIED"
-    assert "إيقاف آمن" in blocked["message_ar"]
+    assert "لا أستطيع عرض عزم الشد" in blocked["message_ar"]
     assert "45" not in blocked["message_ar"]
 
     loto = client.post(
