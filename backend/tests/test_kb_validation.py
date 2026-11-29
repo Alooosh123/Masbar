@@ -107,7 +107,7 @@ def test_verified_component_must_include_all_applicable_review_scopes():
         "source_page": 1,
         "reviewed_scopes": ["identity"],
     }
-    with pytest.raises(ValidationError, match="torque"):
+    with pytest.raises(ValidationError, match="safety"):
         EquipmentFile.model_validate(raw)
 
 
