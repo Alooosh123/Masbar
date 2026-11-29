@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     # Cohere Chat v2 provider (native endpoint with JSON schema support)
     cohere_api_key: str | None = None
     cohere_base_url: str = "https://api.cohere.com/v2"
+    # Keep Cohere image-description model separate from VISION_MODEL, which may be an OpenRouter model slug.
+    cohere_vision_model: str = "command-a-plus-05-2026"
 
     # General conversation (separate from the safety-critical vision adapter)
     chat_provider: str = "cohere"
