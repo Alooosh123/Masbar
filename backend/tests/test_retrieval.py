@@ -40,3 +40,17 @@ def test_part_number_search_works_without_hyphen():
 
 def test_gibberish_returns_no_hits():
     assert _retriever().search("zzzz qqqq", "Caterpillar C15 ACERT") == []
+
+
+def test_3125620_preliminary_notes_are_retrievable_by_part_number_and_iva_terms():
+    retriever = _retriever()
+    by_number = retriever.search("312-5620", "Caterpillar C15 ACERT")
+    by_system = retriever.search(
+        "IVA oil control system function", "Caterpillar C15 ACERT"
+    )
+    assert by_number and by_number[0].record.part_number == "312-5620"
+    assert by_system and by_system[0].record.part_number == "312-5620"
+    notes = by_number[0].record.notes_ar
+    assert "اسم مرشح فقط" in notes
+    assert "لم يتم التحقق" in notes
+    assert "لا توجد قيمة عزم شد" in notes
