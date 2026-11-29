@@ -1,0 +1,127 @@
+{
+  "part_number": "312-5620",
+  "claim_set_id": "312-5620-claim-validation-2026-11-29",
+  "overall_status": "CONFLICT_UNRESOLVED",
+  "policy": {
+    "allowed_statuses": [
+      "VERIFIED",
+      "PRELIMINARY",
+      "UNVERIFIED",
+      "NOT_FOUND"
+    ],
+    "oem_verification_required_for_verified": true,
+    "never_infer_missing_specifications_or_procedures": true,
+    "conflicting_claims_must_be_preserved": true
+  },
+  "claims": [
+    {
+      "claim": "Solenoid / Pump Solenoid Valve",
+      "type": "candidate_identity",
+      "status": "PRELIMINARY",
+      "source_type": "commercial references supplied by user",
+      "source_reference": null,
+      "notes": "Candidate only. No specific URL/catalog citation supplied."
+    },
+    {
+      "claim": "Associated pump part number 326-4635",
+      "type": "related_part",
+      "status": "PRELIMINARY",
+      "source_type": "commercial references supplied by user",
+      "source_reference": null,
+      "notes": "Association not independently confirmed."
+    },
+    {
+      "claim": "Caterpillar 320D",
+      "type": "equipment_application",
+      "status": "PRELIMINARY",
+      "source_type": "commercial references supplied by user",
+      "source_reference": null,
+      "notes": "Serial/order applicability not confirmed."
+    },
+    {
+      "claim": "C6.4",
+      "type": "engine_application",
+      "status": "PRELIMINARY",
+      "source_type": "commercial references supplied by user",
+      "source_reference": null,
+      "notes": "Application not confirmed."
+    },
+    {
+      "claim": "C6.6",
+      "type": "engine_application",
+      "status": "PRELIMINARY",
+      "source_type": "commercial references supplied by user",
+      "source_reference": null,
+      "notes": "Application not confirmed."
+    },
+    {
+      "claim": "C9 Common Rail Injector",
+      "type": "candidate_identity_conflict",
+      "status": "UNVERIFIED",
+      "source_type": "unverified conflicting claim",
+      "source_reference": null,
+      "conflict_group": "312-5620-identity",
+      "notes": "Conflicts with other candidate identities; not resolved."
+    },
+    {
+      "claim": "CR200 pump association",
+      "type": "pump_association",
+      "status": "UNVERIFIED",
+      "source_type": "forum claim",
+      "source_reference": null,
+      "notes": "Forum claim only, not authoritative."
+    },
+    {
+      "claim": "C15 ACERT compatibility",
+      "type": "equipment_application",
+      "status": "NOT_FOUND",
+      "source_type": "provided sources",
+      "source_reference": null,
+      "notes": "No evidence found in supplied claims."
+    },
+    {
+      "claim": "Physical specifications",
+      "type": "specification",
+      "status": "NOT_FOUND",
+      "source_type": "provided sources",
+      "source_reference": null
+    },
+    {
+      "claim": "Diagnostics / resistance values",
+      "type": "diagnostics",
+      "status": "NOT_FOUND",
+      "source_type": "provided sources",
+      "source_reference": null
+    },
+    {
+      "claim": "Repair, removal, installation, maintenance procedures",
+      "type": "procedure",
+      "status": "NOT_FOUND",
+      "source_type": "provided sources",
+      "source_reference": null
+    },
+    {
+      "claim": "Torque values",
+      "type": "torque",
+      "status": "NOT_FOUND",
+      "source_type": "provided sources",
+      "source_reference": null
+    },
+    {
+      "claim": "Fuel Injection Actuator Control Valve / C15 ACERT candidate",
+      "type": "legacy_candidate_identity",
+      "status": "PRELIMINARY",
+      "source_type": "existing user-provided KB record",
+      "source_reference": "PRELIMINARY-NO-VERIFIED-OEM-SOURCE",
+      "conflict_group": "312-5620-identity",
+      "notes": "Preserve the legacy record; not OEM-confirmed."
+    }
+  ],
+  "answer_rules": [
+    "Part-number identification questions must surface competing candidate identities and explicitly warn of unresolved conflict.",
+    "Compatibility questions must use only claim-specific statuses. Do not claim fitment for C15 ACERT.",
+    "Questions for specifications, resistance, diagnostics, procedures, removal/installation, repair or torque must return NOT FOUND and ask for matching OEM documentation.",
+    "Do not fabricate source URLs, document numbers, page numbers, OEM confirmations, measurements or procedures.",
+    "Do not upgrade PRELIMINARY or UNVERIFIED to VERIFIED without authoritative OEM evidence and review."
+  ]
+}
