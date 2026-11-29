@@ -292,32 +292,11 @@ class ChatService:
         # Maintenance questions that are not handled by deterministic safety
         # commands must use the approved manual index, never general chat.
         if self._is_maintenance_query(message) and not self._needs_grounded_answer(message):
-            if session is None:
-                equipment = self.assistant.list_equipment()
-                return ChatResponse(
-                    message_ar=(
-                        "أحتاج أولاً إلى صورة وتأكيد المعدة حتى أبحث في دليلها المعتمد. "
-                        "لا أستخدم قاعدة معرفة عامة لإعطاء معلومات صيانة."
-                    ),
-                    source="system",
-                    equipment=equipment,
-                    quick_replies=self._equipment_quick_replies(equipment),
-                    abstained=True,
-                    abstention_reason_ar="لا توجد معدة مؤكدة لتقييد البحث في دليلها.",
-                )
-            if not self.settings.manual_search_available:
-                return ChatResponse(
-                    message_ar=(
-                        "البحث في دليل الصيانة غير متاح حالياً. لم أستخدم المحادثة العامة "
-                        "لإعطاء معلومات صيانة؛ تحقق من إعدادات الوصول ثم أعد السؤال."
-                    ),
-                    source="system",
-                    session=self._safe_session(session),
-                    quick_replies=self._base_quick_replies(session),
-                    abstained=True,
-                    abstention_reason_ar="خدمة البحث في دليل الصيانة غير مفعلة.",
-                )
-            return await self._manual_search_reply(session, message)
+            if self.settings.manual_search_available and session is not None:
+                return await self._manual_search_reply(session, message)
+            # Conceptual/non-operational questions can be answered by the AI.
+            # Fault diagnosis, procedures, torque, part numbers and LOTO remain
+            # routed through the verified evidence gate below.
 
         # Safety-critical deterministic commands continue through the existing
         # verified knowledge/safety gate.
@@ -1015,7 +994,7 @@ class ChatService:
             )
         return ChatResponse(
             message_ar=reply.text.strip(),
-            source=reply.provider,
+            source="general",
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
         )
@@ -1057,7 +1036,7 @@ class ChatService:
             )
         return ChatResponse(
             message_ar=reply.text.strip(),
-            source=reply.provider,
+            source="vision",
             session=self._safe_session(session),
             quick_replies=["حدد القطعة من الصورة", "اسأل عن الجزء الظاهر"],
         )
