@@ -221,6 +221,7 @@ export interface HealthResponse {
   components: number;
   equipment: number;
   vision_provider: string;
+  vision_ready?: boolean;
   demo_mode: boolean;
   chat_provider?: string;
   chat_ready?: boolean;
