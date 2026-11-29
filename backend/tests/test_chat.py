@@ -342,3 +342,24 @@ def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
     assert len(fake.calls) == 1
     assert fake.calls[0]["image_base64"] == "AA=="
     assert fake.calls[0]["describe"] is True
+
+def test_general_chat_reports_missing_provider_configuration(client, monkeypatch):
+    service = get_chat_service()
+    monkeypatch.setattr(service, "chat", None)
+    body = _chat(client, "اشرح ما هو نظام PLC")
+    assert body["abstained"] is True
+    assert "COHERE_API_KEY" in body["message_ar"]
+    assert "مزود المحادثة غير مهيأ" in body["abstention_reason_ar"]
+
+
+def test_image_description_reports_missing_provider_configuration(client, monkeypatch):
+    service = get_chat_service()
+    monkeypatch.setattr(service, "chat", None)
+    body = _chat(
+        client,
+        "صف هذه الصورة",
+        image_base64="AA==",
+        mode="describe",
+    )
+    assert body["abstained"] is True
+    assert "فهم الصور غير مهيأة" in body["message_ar"]
