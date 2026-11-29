@@ -273,6 +273,12 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
+        # Preliminary component notes are retrieved from the existing KB record.
+        # This narrow path never delegates unsupported maintenance facts to the LLM.
+        component_reply = self._preliminary_component_reply(message, session)
+        if component_reply is not None:
+            return component_reply
+
         # Manual search and generation are opt-in and protected by authenticated
         # API access. The ingestion route independently enforces owner/admin roles.
         if self._is_manual_search(message):
@@ -927,6 +933,65 @@ class ChatService:
             source="system",
             session=self._safe_session(session),
             quick_replies=["اسأل عن موضوع موثق في الدليل", "ما المعدات المتاحة؟"],
+        )
+
+
+    def _preliminary_component_reply(
+        self, message: str, session: Session | None
+    ) -> ChatResponse | None:
+        """Return the relevant section of a selected component's preliminary KB note."""
+        record = self._find_part(message)
+        if record is None and session is not None and session.part_number:
+            record = self.kb.get_component(session.part_number)
+        if record is None or record.part_number != "312-5620" or not record.notes_ar:
+            return None
+
+        normalized = normalize_arabic(message)
+        categories = (
+            ("الوظيفة", ("function", "purpose", "وظيفه", "وظيفة", "دور", "يعمل")),
+            ("الأعراض", ("symptom", "symptoms", "اعراض", "أعراض", "مؤشرات", "علامات")),
+            ("الفحص الأولي", ("initial inspection", "inspect", "inspection", "فحص", "افحص", "معاينه", "معاينة")),
+            ("الفك والتركيب", ("remove", "removal", "replace", "replacement", "installation", "install", "فك", "تركيب", "استبدال")),
+            ("العزم والمواصفات", ("torque", "specification", "عزم", "مقاومه", "مقاومة", "ضغط التشغيل")),
+        )
+        selected = None
+        for heading, terms in categories:
+            if any(term_in_text(normalized, term) for term in terms):
+                selected = heading
+                break
+        if selected is None:
+            return None
+
+        section = ""
+        prefix = selected + ":"
+        for line in record.notes_ar.splitlines():
+            if line.startswith(prefix):
+                section = line[len(prefix):].strip()
+                break
+        if not section:
+            return None
+
+        safety_note = (
+            "تنبيه: هذه ملاحظة أولية غير معتمدة وليست دليلاً رسمياً. "
+            "اسم القطعة ونظامها وانطباقها على ترتيب المحرك لم تُتحقق بعد."
+        )
+        blocked = selected in {"الفك والتركيب", "العزم والمواصفات"}
+        message_ar = f"المعرفة المسترجعة للقطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
+        if blocked:
+            message_ar += (
+                " لا تبدأ الفك أو التركيب أو الضبط. راجع دليل Caterpillar الرسمي "
+                "المطابق لرقم ترتيب المحرك والرقم التسلسلي."
+            )
+        return ChatResponse(
+            message_ar=message_ar,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=blocked,
+            abstention_reason_ar=(
+                "لا توجد تعليمات أو مواصفات موثقة؛ تم الامتناع عن تقديم إجراء تنفيذي."
+                if blocked else None
+            ),
         )
 
     # ----------------------------------------------------------------- grounded
