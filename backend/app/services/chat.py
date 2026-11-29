@@ -953,11 +953,9 @@ class ChatService:
         normalized = normalize_arabic(message)
         claim_terms = (
             "identity", "name", "part number", "compat", "fitment", "application",
-            "spec", "resistance", "diagnostic", "repair", "remove", "installation",
-            "procedure", "maintenance", "torque", "c15", "c6.4", "c6.6", "c9", "320d",
+            "spec", "resistance", "diagnostic", "c15", "c6.4", "c6.6", "c9", "320d",
             "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع", "يناسب", "توافق",
             "انطباق", "محرك", "مواصفات", "مقاومه", "مقاومة", "تشخيص", "فحص",
-            "اصلاح", "إصلاح", "عزم", "فك", "تركيب", "صيانة", "اجراء", "إجراء",
         )
         if not any(term_in_text(normalized, term) for term in claim_terms):
             return None
@@ -978,9 +976,8 @@ class ChatService:
 
         message_ar = format_claim_answer(data, message)
         operational = any(term_in_text(normalized, term) for term in (
-            "torque", "repair", "remove", "installation", "procedure", "maintenance",
-            "spec", "resistance", "diagnostic", "عزم", "مواصفات", "مقاومه", "مقاومة",
-            "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة", "اجراء", "إجراء",
+            "spec", "resistance", "diagnostic", "مواصفات", "مقاومه", "مقاومة",
+            "تشخيص", "فحص",
         ))
         if operational:
             message_ar += (
