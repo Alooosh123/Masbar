@@ -72,3 +72,39 @@ def test_unknown_provider_fails_fast(kb):
     settings = Settings(vision_provider="not-a-provider", vision_model="some-model")
     with pytest.raises(RuntimeError, match="Unsupported VISION_PROVIDER"):
         build_vision_adapter(kb, settings)
+
+
+def test_openrouter_parser_accepts_string_content():
+    from app.adapters.vision.openai_vlm import _extract_model_json
+
+    parsed, error = _extract_model_json({
+        "choices": [{"message": {"content": '{\"part_number\":\"ABC-1\",\"confidence\":0.9}'}}],
+    })
+    assert error == ""
+    assert parsed == {"part_number": "ABC-1", "confidence": 0.9}
+
+
+def test_openrouter_parser_accepts_multipart_text_content():
+    from app.adapters.vision.openai_vlm import _extract_model_json
+
+    parsed, error = _extract_model_json({
+        "choices": [{"message": {"content": [{"type": "text", "text": '{\"part_number\":null,\"confidence\":0.2}'}]}}],
+    })
+    assert error == ""
+    assert parsed == {"part_number": None, "confidence": 0.2}
+
+
+def test_openrouter_parser_reports_empty_content_distinctly():
+    from app.adapters.vision.openai_vlm import _extract_model_json
+
+    parsed, error = _extract_model_json({"choices": [{"message": {"content": None}}]})
+    assert parsed is None
+    assert error == "provider_empty_content"
+
+
+def test_openrouter_parser_rejects_non_json_content():
+    from app.adapters.vision.openai_vlm import _extract_model_json
+
+    parsed, error = _extract_model_json({"choices": [{"message": {"content": "not json"}}]})
+    assert parsed is None
+    assert error == "invalid_provider_json"
