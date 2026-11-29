@@ -73,7 +73,7 @@ def test_chat_response_has_stable_prd_contract_for_missing_question(client):
 def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
     body = _chat(
         client,
-        "ما هذه القطعة؟",
+        "ما هذه القطعة في محرك C15؟",
         image_base64="AA==",
         mode="identify",
         input_mode="voice",
@@ -82,14 +82,13 @@ def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
     assert body["simulated"] is True
     assert body["part"] is not None
     assert body["part"]["confirmed"] is False
-    assert body["question"] == {"text": "ما هذه القطعة؟", "input_mode": "voice"}
+    assert body["question"] == {"text": "ما هذه القطعة في محرك C15؟", "input_mode": "voice"}
     assert body["validation"]["identity_confirmed"] is False
     assert body["validation"]["evidence_found"] is False
     assert body["answer"] is None
     assert body["sources"] == []
     assert body["abstention"] is None
     assert body["error"] is None
-
 
 def test_image_without_question_abstains(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
