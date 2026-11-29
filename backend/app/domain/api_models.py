@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
@@ -175,6 +176,7 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=100)
     history: list[ChatTurn] = Field(default_factory=list)
     mode: Literal["auto", "describe", "identify"] = "auto"
+    input_mode: Literal["voice", "text"] = "text"
 
 
 class TtsRequest(BaseModel):
@@ -234,6 +236,18 @@ class MvpErrorContract(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    # Stable MVP response envelope; legacy fields remain for the existing UI.
+    request_id: str = Field(default_factory=lambda: str(uuid4()))
+    status: Literal["ok", "abstained", "error"] = "ok"
+    simulated: bool = False
+    part: MvpPartContract | None = None
+    question: MvpQuestionContract | None = None
+    safety_warnings: list[MvpSafetyWarningContract] = Field(default_factory=list)
+    answer: MvpAnswerContract | None = None
+    sources: list[MvpSourceContract] = Field(default_factory=list)
+    validation: MvpValidationContract | None = None
+    abstention: MvpAbstentionContract | None = None
+    error: MvpErrorContract | None = None
     message_ar: str
     conversation_id: str | None = None
     source: Literal["assistant", "general", "vision", "system"]
