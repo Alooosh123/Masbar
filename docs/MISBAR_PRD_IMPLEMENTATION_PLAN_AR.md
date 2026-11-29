@@ -59,6 +59,21 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 10. **Privacy/scope:** remove or keep out of this MVP any account/conversation-history/personal-data behavior that conflicts with FR-026 and AC-M11. Do not silently add retention; OD-11 remains open.
 11. **Acceptance evidence:** current CI success is software automation evidence only. It does not establish live camera, microphone, speech service, OCR, approved-manual accuracy, or field acceptance.
 
+## Progress update — 29 November 2026
+
+### Phase 3 preflight
+- The baseline already contains an authorized-manual ingestion path, page-preserving PDF text index, lexical search, citations, and manual-quality tests.
+- This does **not** complete Phase 3: Qdrant/vector retrieval is not integrated, OCR is not available, and no approved pilot manual or three-part mapping has been supplied.
+- No manual is indexed or promoted to approved evidence during this phase without the required permission and approval inputs.
+
+### Phase 4 implementation in progress
+- Added an additive stable response envelope to the chat API: request id, status, simulated flag, part/confidence/confirmation, question/input mode, warnings, documented answer steps, sources, validation, abstention, and error.
+- The legacy response fields remain in place for the existing UI.
+- Voice-transcribed requests now carry `input_mode=voice`; typed requests default to `text`.
+- Contract mapping only exposes manual citations when the session reference is marked verified; unverified warnings have no fabricated source, and answer steps remain empty unless a verified reference and procedure availability exist.
+- Regression tests added for missing-question abstention and simulated identification with voice input.
+- **Verification:** CI for these latest changes is pending. Do not mark Phase 4 complete until it passes.
+
 ## 3. Phased implementation sequence
 
 ### Phase 1 — Scope and baseline audit (current)
