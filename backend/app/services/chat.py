@@ -292,6 +292,20 @@ class ChatService:
         # Maintenance questions that are not handled by deterministic safety
         # commands must use the approved manual index, never general chat.
         if self._is_maintenance_query(message) and not self._needs_grounded_answer(message):
+            if self._is_symptom_query(message):
+                equipment = self.assistant.list_equipment()
+                return ChatResponse(
+                    message_ar=(
+                        "هذا يبدو سؤال تشخيص عطل أو حالة تشغيل. لا أقدّم تشخيصًا تخمينيًا؛ "
+                        "اختر المعدة وأرسل صورة/بيانات الحالة حتى نستخدم الأدلة المناسبة."
+                    ),
+                    source="system",
+                    equipment=equipment if session is None else [],
+                    session=self._safe_session(session),
+                    quick_replies=self._equipment_quick_replies(equipment) if session is None else self._base_quick_replies(session),
+                    abstained=True,
+                    abstention_reason_ar="يلزم تحديد المعدة وتوفير أدلة موثوقة قبل تشخيص الحالة.",
+                )
             if self.settings.manual_search_available and session is not None:
                 return await self._manual_search_reply(session, message)
             # Conceptual/non-operational questions can be answered by the AI.
@@ -1294,6 +1308,15 @@ class ChatService:
             "ضغط", "تبريد", "شحوم", "تزييت",
         )
         return any(term_in_text(message, term) for term in terms)
+
+    def _is_symptom_query(self, message: str) -> bool:
+        symptom_terms = (
+            "low", "high", "drop", "leak", "overheat", "noise", "vibration",
+            "not working", "not running", "won't", "doesn't", "fault", "failure",
+            "منخفض", "مرتفع", "ضعف", "تسريب", "تهريب", "حراره", "سخونه",
+            "اهتزاز", "صوت", "لا يعمل", "ما يشتغل", "عطل", "خلل",
+        )
+        return any(term_in_text(message, term) for term in symptom_terms)
 
     def _needs_grounded_answer(self, message: str) -> bool:
         return any(term_in_text(message, term) for term in _GROUNDED_TERMS)
