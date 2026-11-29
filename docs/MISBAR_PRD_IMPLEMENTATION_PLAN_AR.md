@@ -72,7 +72,7 @@ No accounts/authentication feature work, payments, enterprise/ERP integration, s
 - Voice-transcribed requests now carry `input_mode=voice`; typed requests default to `text`.
 - Contract mapping only exposes manual citations when the session reference is marked verified; unverified warnings have no fabricated source, and answer steps remain empty unless a verified reference and procedure availability exist.
 - Regression tests added for missing-question abstention and simulated identification with voice input.
-- **Verification:** CI for these latest changes is pending. Do not mark Phase 4 complete until it passes.
+- **Verification:** GitHub Actions run #353 passed: 146 backend tests, frontend production build, Docker image build, and runtime smoke test. CI verifies software/fixture behavior only; Phase 4 is considered code-and-CI complete, while real manual/evidence acceptance remains blocked by Phase 3 inputs.
 
 ## 3. Phased implementation sequence
 
