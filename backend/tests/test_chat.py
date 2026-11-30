@@ -98,7 +98,7 @@ def test_image_without_question_identifies_and_asks_what_is_needed(client):
     assert body["session"]["identified_component"] is not None
     assert body["session"]["identified_component"]["confirmed"] is False
     assert "ما الذي تريد معرفته" in body["message_ar"]
-    assert "تأكيد" in body["message_ar"]
+    assert "أكد" in body["message_ar"]
 
 
 def test_camera_and_microphone_actions(client):
@@ -198,7 +198,8 @@ def test_safety_question_without_session_never_calls_llm(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "كم عزم صمام 312-5620؟")
     assert body["source"] == "system"
-    assert "قاعدة المعرفة" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "45" not in body["message_ar"]
     assert body["abstained"] is True
     assert fake.calls == []
 
@@ -244,8 +245,8 @@ def test_maintenance_question_without_confirmed_equipment_abstains(client, monke
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "low hydraulic oil level")
     assert body["abstained"] is True
-    assert "معدة" in body["abstention_reason_ar"]
-    assert len(body["equipment"]) == 2
+    assert "مكوّن" in body["abstention_reason_ar"]
+    assert body["equipment"] == []
     assert fake.calls == []
 
 
@@ -265,7 +266,7 @@ def test_maintenance_question_with_session_uses_manual_retrieval(client, monkeyp
     assert "المعدات المتاحة" in start["message_ar"]
     body = _chat(client, "low hydraulic oil level")
     assert body["abstained"] is True
-    assert "معدة" in body["abstention_reason_ar"]
+    assert "مكوّن" in body["abstention_reason_ar"]
     assert fake.calls == []
 
 
