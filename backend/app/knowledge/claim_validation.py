@@ -36,7 +36,7 @@ def format_claim_answer(data: dict[str, Any], question: str) -> str:
     spec_terms = (
         "spec", "voltage", "resistance", "pressure", "pinout", "diagnos", "diagnostic",
         "repair", "remove", "install", "installing", "installation", "procedure", "maintenance",
-        "torque", "عزم", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط",
+        "torque", "safety", "failure", "symptom", "عزم", "سلامة", "فشل", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط",
         "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة",
         "اجراء", "إجراء", "بعد التركيب", "بعد التثبيت",
     )
@@ -88,11 +88,13 @@ def format_claim_answer(data: dict[str, Any], question: str) -> str:
     for claim in selected:
         status = status_ar.get(claim["status"], "UNVERIFIED — غير متحقق")
         source_type = claim.get("source_type") or "نوع المصدر غير محدد"
+        source_title = claim.get("source_title") or "عنوان المصدر غير متاح"
         source_ref = claim.get("source_reference")
         source = f"؛ المرجع: {source_ref}" if source_ref else "؛ لا يوجد رابط أو مرجع مستقل مسجل"
+        conflict = "؛ علامة التعارض: نعم" if claim.get("conflict_group") else ""
         notes = f"؛ ملاحظة التحقق: {claim['notes']}" if claim.get("notes") else ""
         lines.append(
-            f"• {claim['claim']} — {status}؛ نوع المصدر: {source_type}{source}{notes}"
+            f"• {claim['claim']} — {status}؛ نوع المصدر: {source_type}؛ {source_title}{source}{conflict}{notes}"
         )
     if not selected:
         lines.append("NOT FOUND — لم يُعثر على سجل يدعم هذا النوع من الأسئلة.")
