@@ -814,7 +814,7 @@ class ChatService:
             # procedure answer, even when they rank above a verified excerpt.
             hits = verified_hits
 
-        if self.chat is None or self._is_restricted_manual_rag_query(query):
+        if self.chat is None:
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
@@ -1162,17 +1162,9 @@ class ChatService:
         if record is None:
             return self._needs_component_context(session, message)
 
-        # Keep the structured identity/compatibility ledger available, but do
-        # not let its preliminary snapshot short-circuit a question-scoped OEM
-        # manual search when manual retrieval is enabled.
         claim_reply = self._structured_claim_reply(message, session)
-
         if "identification" in categories and claim_reply is not None:
             return claim_reply
-
-        preliminary = self._preliminary_component_reply(message, session)
-        if preliminary is not None:
-            return preliminary
 
         procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         if categories.intersection(procedure_categories) and self.assistant.guard.procedure_is_verified(record):
@@ -1189,13 +1181,12 @@ class ChatService:
 
         if self.settings.manual_search_available:
             manual_reply = await self._manual_search_reply(session, message)
-            # Keep source-bearing manual results (including an explicit
-            # NOT FOUND backed by unverified excerpts) authoritative. If no
-            # relevant manual material exists at all, fall back to the
-            # structured component ledger where it has scoped claims.
+            # Source-bearing manual results (including NOT FOUND with
+            # unverified evidence) remain authoritative for this question.
             if (
                 not manual_reply.abstained
                 or "المراجع:" in manual_reply.message_ar
+                or "المصادر التي طابقت نطاق السؤال:" in manual_reply.message_ar
                 or claim_reply is None
             ):
                 return manual_reply
@@ -1203,6 +1194,10 @@ class ChatService:
 
         if claim_reply is not None:
             return claim_reply
+
+        preliminary = self._preliminary_component_reply(message, session)
+        if preliminary is not None:
+            return preliminary
 
         missing_categories = self._missing_category_labels(categories)
         missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
