@@ -234,7 +234,8 @@ def test_torque_question_stays_retrieval_only_without_model_generation(tmp_path,
         body = response.json()
         assert body["source"] == "system"
         assert "معرّف السجل:" in body["message_ar"]
-        assert "المقتطف:" not in body["message_ar"]
+        assert "المقتطف:" in body["message_ar"]
+        assert "shaft seal" in body["message_ar"].lower()
         assert "9999" not in body["message_ar"]
         assert called["value"] is False
     finally:
