@@ -35,10 +35,10 @@ def format_claim_answer(data: dict[str, Any], question: str) -> str:
     q = question.casefold()
     spec_terms = (
         "spec", "voltage", "resistance", "pressure", "pinout", "diagnos", "diagnostic",
-        "repair", "remove", "installation", "procedure", "maintenance",
+        "repair", "remove", "install", "installing", "installation", "procedure", "maintenance",
         "torque", "عزم", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط",
         "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة",
-        "اجراء", "إجراء", "بعد التركيب",
+        "اجراء", "إجراء", "بعد التركيب", "بعد التثبيت",
     )
     app_terms = (
         "compat", "fitment", "application", "applies", "c15", "c6.4",
