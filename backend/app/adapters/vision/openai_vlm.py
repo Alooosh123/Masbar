@@ -14,10 +14,11 @@ logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية، لا محلل تقارير صور.
 اقرأ رقم القطعة واسم الشركة والكتابات الظاهرة حرفيًا إن أمكن، وأعد النص المقروء في observed_part_number وmanufacturer وvisible_markings.
-لا تكمل الحروف أو الأرقام غير الواضحة بالتخمين. اختر part_number فقط من قائمة المرشحين إذا دعمت العلامات المرئية المطابقة؛ لا تستنتج الهوية من الشكل وحده.
-إذا لم توجد مطابقة مدعومة، أعد part_number=null وconfidence=0.
+لا تكمل الحروف أو الأرقام غير الواضحة بالتخمين. لا تضع part_number إلا عند وجود دليل تعريف قوي.
+إذا لم توجد مطابقة حاسمة، أعد part_number=null، لكن أعد في candidate_part_numbers حتى ثلاثة أرقام من قائمة المرشحين فقط، مرتبة حسب التشابه المرئي المدعوم (بنية الجسم والموصلات والمنافذ ومواضع العلامات) مع النصوص المقروءة. هذه ترشيحات أولية وليست إثبات هوية.
+لا تخترع رقمًا ولا تستنتج وظيفة المكوّن أو توافقه من الشكل. إذا لم يوجد ترشيح معقول، أعد قائمة فارغة.
 افصل بين OCR المستخرج وبين سجل قاعدة المعرفة، ولا تدّعِ توافقًا أو اعتمادًا.
-أعد JSON فقط بالحقول: part_number وconfidence وbounding_box وlabel وobserved_part_number وmanufacturer وvisible_markings. لا تصف تفاصيل الصورة غير المرتبطة بالتحديد."""
+أعد JSON فقط بالحقول: part_number وconfidence وbounding_box وlabel وobserved_part_number وmanufacturer وvisible_markings وcandidate_part_numbers. لا تصف تفاصيل الصورة غير المرتبطة بالتحديد."""
 
 
 class OpenAIVisionAdapter:
@@ -146,6 +147,15 @@ class OpenAIVisionAdapter:
         raw_markings = parsed.get("visible_markings")
         visible_markings = tuple(item.strip() for item in raw_markings if isinstance(item, str) and item.strip()) if isinstance(raw_markings, list) else ()
         part_number = parsed.get("part_number")
+        allowed = {c.part_number.upper() for c in candidates}
+        raw_candidates = parsed.get("candidate_part_numbers")
+        candidate_part_numbers = tuple(
+            dict.fromkeys(
+                str(item).strip().upper()
+                for item in raw_candidates
+                if isinstance(item, str) and str(item).strip().upper() in allowed
+            )
+        )[:3] if isinstance(raw_candidates, list) else ()
         if part_number is None:
             return VisionResult(
                 part_number=None,
@@ -155,9 +165,8 @@ class OpenAIVisionAdapter:
                 observed_part_number=observed_part_number,
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
+                candidate_part_numbers=candidate_part_numbers,
             )
-
-        allowed = {c.part_number.upper() for c in candidates}
         if str(part_number).strip().upper() not in allowed:
             logger.warning("Vision provider selected a part outside the allowed candidate set")
             return VisionResult(
@@ -166,6 +175,7 @@ class OpenAIVisionAdapter:
                 observed_part_number=observed_part_number,
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
+                candidate_part_numbers=candidate_part_numbers,
             )
 
         label = parsed.get("label")
@@ -178,6 +188,7 @@ class OpenAIVisionAdapter:
             observed_part_number=observed_part_number,
             manufacturer=manufacturer,
             visible_markings=visible_markings,
+            candidate_part_numbers=candidate_part_numbers,
         )
 
 
