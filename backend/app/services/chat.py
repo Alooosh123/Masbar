@@ -531,24 +531,56 @@ class ChatService:
             if response is None:
                 evidence = []
                 if vision.observed_part_number:
-                    evidence.append(f"قراءة OCR الظاهرة: {vision.observed_part_number} (قراءة غير مؤكدة وليست مطابقة بحد ذاتها).")
+                    evidence.append(f"قراءة OCR: {vision.observed_part_number} — قراءة مرئية تحتاج مراجعة.")
                 if vision.manufacturer:
                     evidence.append(f"الشركة المقروءة من الملصق: {vision.manufacturer}.")
                 if vision.visible_markings:
                     evidence.append("العلامات المقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
-                evidence_text = "\n".join(evidence)
+
+                candidate_components = []
+                if vision.error == "no_match":
+                    for part_number in vision.candidate_part_numbers[:3]:
+                        record = self.kb.get_component(part_number)
+                        if record is None:
+                            continue
+                        candidate_components.append(
+                            ComponentSummary(
+                                part_number=record.part_number,
+                                english_name=record.english_name,
+                                arabic_name=record.arabic_name,
+                                equipment_models=record.equipment_models,
+                                verification_status=self.kb.data_status_for(record.part_number),
+                            )
+                        )
+
+                if candidate_components:
+                    message_ar = (
+                        "لم أستطع تأكيد هوية المكوّن من العلامات الظاهرة. "
+                        "وجدت سجلات محتملة من كتالوج مسبار؛ هذه ترشيحات أولية وليست تحديدًا مؤكدًا. "
+                        "اختر المرشح الأقرب إلى القطعة أو أعد تصوير لوحة البيانات."
+                    )
+                    if evidence:
+                        message_ar += "\n\nالأدلة المقروءة:\n" + "\n".join(evidence)
+                    return ChatResponse(
+                        message_ar=message_ar,
+                        source="vision",
+                        components=candidate_components,
+                        abstained=False,
+                        quick_replies=["إعادة التقاط الصورة"],
+                    )
+
                 message_ar = (
-                    "لم أتمكن من مطابقة المكوّن مع سجل محدد في قاعدة المعرفة. "
-                    "لن أستنتج هويته من الشكل وحده. أرسل صورة أوضح للرقم والعلامة المصنّعة."
+                    "لم أتمكن من تحديد سجل مناسب من الأدلة المقروءة. "
+                    "لن أستنتج الهوية من الشكل وحده. أرسل صورة أوضح لرقم القطعة ولوحة الشركة المصنّعة."
                 )
-                if evidence_text:
-                    message_ar += "\n\n" + evidence_text
+                if evidence:
+                    message_ar += "\n\nالأدلة المقروءة:\n" + "\n".join(evidence)
                 return ChatResponse(
                     message_ar=message_ar,
                     source="vision",
                     session=None,
                     abstained=True,
-                    abstention_reason_ar="لم توجد مطابقة موثوقة بين أدلة الصورة والمرشحين المدعومين.",
+                    abstention_reason_ar="لم تتوفر أدلة كافية لتحديد مرشح من كتالوج مسبار.",
                     quick_replies=["إعادة التقاط الصورة"],
                 )
 
