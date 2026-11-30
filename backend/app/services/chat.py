@@ -295,7 +295,7 @@ class ChatService:
         # Component-specific questions use the active component and only the
         # evidence category requested by the user.
         categories = self._question_categories(message)
-        if categories
+        if categories:
             if session is not None and session.part_number:
                 return await self._question_driven_reply(session, message)
             mentioned_part = self._find_part(message)
@@ -1140,7 +1140,7 @@ class ChatService:
         if preliminary is not None:
             return preliminary
 
-        procedure_categories = {"repair", "removal", "installation", "maintenance"}
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         if categories.intersection(procedure_categories):
             gate_reply = self._procedure_gate_reply(session, record)
             if gate_reply is not None:
