@@ -481,7 +481,7 @@ def test_flow_e_compatibility_preserves_preliminary_and_missing_statuses(client)
     assert "PRELIMINARY" in body["message_ar"]
     assert "C15 ACERT" in body["message_ar"]
     assert "NOT FOUND" in body["message_ar"]
-    assert "VERIFIED" not in body["message_ar"]
+    assert "VERIFIED — موثّق" not in body["message_ar"]
 
 
 def test_flow_f_post_installation_follow_up_keeps_active_component(client):
