@@ -853,6 +853,7 @@ class AssistantService:
                     observed_part_number=result.observed_part_number,
                     manufacturer=result.manufacturer,
                     visible_markings=result.visible_markings,
+                    candidate_part_numbers=result.candidate_part_numbers,
                 )
 
         target_equipment = (
