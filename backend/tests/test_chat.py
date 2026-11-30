@@ -55,19 +55,21 @@ def test_welcome_lists_equipment_and_quick_replies(client):
     assert "الكاميرا" in " ".join(body["quick_replies"])
 
 
-def test_chat_response_has_stable_prd_contract_for_missing_question(client):
+def test_image_without_question_starts_identification_contract(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
     assert body["request_id"]
-    assert body["status"] == "abstained"
-    assert body["simulated"] is False
-    assert body["part"] is None
+    assert body["status"] == "ok"
+    assert body["simulated"] is True
+    assert body["part"] is not None
+    assert body["part"]["confirmed"] is False
     assert body["question"] == {"text": None, "input_mode": "text"}
     assert body["safety_warnings"] == []
     assert body["answer"] is None
     assert body["sources"] == []
-    assert body["validation"] is None
-    assert body["abstention"]["reason_code"] == "QUESTION_AMBIGUOUS"
+    assert body["validation"]["identity_confirmed"] is False
+    assert body["abstention"] is None
     assert body["error"] is None
+    assert body["session"]["identified_component"] is not None
 
 
 def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
@@ -90,11 +92,13 @@ def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
     assert body["abstention"] is None
     assert body["error"] is None
 
-def test_image_without_question_abstains(client):
+def test_image_without_question_identifies_and_asks_what_is_needed(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
-    assert body["abstained"] is True
-    assert body["session"] is None
-    assert "السؤال" in body["message_ar"]
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert body["session"]["identified_component"]["confirmed"] is False
+    assert "ما الذي تريد معرفته" in body["message_ar"]
+    assert "تأكيد" in body["message_ar"]
 
 
 def test_camera_and_microphone_actions(client):
@@ -227,13 +231,12 @@ def test_manual_search_disabled_abstains_with_authentication_guidance(client):
     assert "المصادقة والصلاحيات" in body["message_ar"]
 
 
-def test_image_without_question_is_rejected_before_identification(client, monkeypatch):
+def test_image_without_question_does_not_call_general_chat(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "", image_base64="AA==")
-    assert body["source"] == "system"
-    assert body["abstained"] is True
-    assert "السؤال" in body["message_ar"]
-    assert body["equipment"] == []
+    assert body["source"] == "vision"
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
     assert fake.calls == []
 
 
