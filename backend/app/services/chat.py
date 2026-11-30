@@ -18,6 +18,7 @@ from app.domain.api_models import (
 from app.domain.enums import SessionState
 from app.domain.kb import ComponentRecord
 from app.knowledge.loader import KnowledgeBase
+from app.knowledge.claim_validation import TARGET_PART, format_claim_answer, load_claims
 from app.safety.guard import SafetyViolation
 from app.safety.output import sanitize_user_facing_text
 from app.services.assistant import AssistantService
@@ -273,8 +274,12 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
-        # Preliminary component notes are retrieved from the existing KB record.
-        # This narrow path never delegates unsupported maintenance facts to the LLM.
+        # Structured claim statuses for 312-5620 are deterministic and take priority.
+        claim_reply = self._structured_claim_reply(message, session)
+        if claim_reply is not None:
+            return claim_reply
+
+        # Preserve the original preliminary-note handling for other targeted questions.
         component_reply = self._preliminary_component_reply(message, session)
         if component_reply is not None:
             return component_reply
@@ -935,6 +940,67 @@ class ChatService:
             quick_replies=["اسأل عن موضوع موثق في الدليل", "ما المعدات المتاحة؟"],
         )
 
+
+    def _structured_claim_reply(
+        self, message: str, session: Session | None
+    ) -> ChatResponse | None:
+        """Surface the status matrix for targeted 312-5620 claim questions."""
+        record = self._find_part(message)
+        explicitly_mentions_target = record is not None and record.part_number == TARGET_PART
+        if not explicitly_mentions_target and session is not None and session.part_number == TARGET_PART:
+            record = self.kb.get_component(TARGET_PART)
+        else:
+            record = record if explicitly_mentions_target else None
+        if record is None or record.part_number != TARGET_PART:
+            return None
+
+        normalized = normalize_arabic(message)
+        claim_terms = (
+            "identity", "name", "part number", "compat", "fitment", "application",
+            "physical specifications", "resistance", "diagnostic", "c15", "c6.4", "c6.6", "c9", "320d",
+            "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع", "يناسب", "توافق",
+            "انطباق", "محرك", "مواصفات", "مقاومه", "مقاومة", "تشخيص", "فحص",
+        )
+        if not any(term_in_text(normalized, term) for term in claim_terms):
+            return None
+
+        data = load_claims()
+        if data is None:
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحميل سجل التحقق المنظم للقطعة 312-5620. "
+                    "امتنع مسبار عن عرض ادعاءات أو مواصفات غير متاحة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="سجل التحقق مفقود أو غير صالح؛ لا يمكن الاعتماد على بيانات بديلة.",
+            )
+
+        message_ar = format_claim_answer(data, message)
+        operational = any(term_in_text(normalized, term) for term in (
+            "physical specifications", "resistance", "diagnostic", "مواصفات", "مقاومه", "مقاومة",
+            "تشخيص", "فحص",
+        ))
+        if operational:
+            message_ar += (
+                "\n\nامتناع عن الإجراء التنفيذي: لا توجد إجراءات أو مواصفات أو قيم تشخيص "
+                "موثقة لهذا الرقم في سجل التحقق. لا تبدأ الصيانة اعتمادًا على هذا الرد."
+            )
+        return ChatResponse(
+            message_ar=message_ar,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=operational or data.get("overall_status") == "CONFLICT_UNRESOLVED",
+            abstention_reason_ar=(
+                "الهوية/التوافق متعارض أو المعلومات الفنية المطلوبة غير موجودة؛ "
+                "يلزم مصدر OEM مطابق."
+                if operational or data.get("overall_status") == "CONFLICT_UNRESOLVED"
+                else None
+            ),
+        )
 
     def _preliminary_component_reply(
         self, message: str, session: Session | None
