@@ -1157,30 +1157,18 @@ class ChatService:
         if not session.part_confirmed:
             return self._component_confirmation_required(session)
 
-        claim_reply = self._structured_claim_reply(message, session)
-        if claim_reply is not None:
-            return claim_reply
-
         categories = self._question_categories(message)
         record = self._record(session)
         if record is None:
             return self._needs_component_context(session, message)
 
-        if "identification" in categories:
-            status = "VERIFIED" if self.kb.data_status_for(record.part_number) == "verified" else "UNVERIFIED"
-            return ChatResponse(
-                message_ar=(
-                    f"اسم المكوّن في سجل قاعدة المعرفة: {record.arabic_name} "
-                    f"({record.english_name}).\nرقم القطعة: {record.part_number}.\n"
-                    f"حالة دليل الهوية: {status}.\n"
-                    "هذا يصف سجل المعرفة المتاح ولا يثبت التوافق مع معدة أخرى."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=status != "VERIFIED",
-                abstention_reason_ar="سجل الهوية غير موثق من مصدر OEM." if status != "VERIFIED" else None,
-            )
+        # Keep the structured identity/compatibility ledger available, but do
+        # not let its preliminary snapshot short-circuit a question-scoped OEM
+        # manual search when manual retrieval is enabled.
+        claim_reply = self._structured_claim_reply(message, session)
+
+        if "identification" in categories and claim_reply is not None:
+            return claim_reply
 
         preliminary = self._preliminary_component_reply(message, session)
         if preliminary is not None:
@@ -1192,22 +1180,37 @@ class ChatService:
             if gate_reply is not None:
                 return gate_reply
 
-        if not self.settings.manual_search_available:
-            missing_categories = self._missing_category_labels(categories)
-            missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
-            return ChatResponse(
-                message_ar=(
-                    f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
-                    "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
-                    "ولا أقدّم قيمًا أو إجراءات غير موثقة."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
-            )
-        return await self._manual_search_reply(session, message)
+        if self.settings.manual_search_available:
+            manual_reply = await self._manual_search_reply(session, message)
+            # Keep source-bearing manual results (including an explicit
+            # NOT FOUND backed by unverified excerpts) authoritative. If no
+            # relevant manual material exists at all, fall back to the
+            # structured component ledger where it has scoped claims.
+            if (
+                not manual_reply.abstained
+                or "المراجع:" in manual_reply.message_ar
+                or claim_reply is None
+            ):
+                return manual_reply
+            return claim_reply
+
+        if claim_reply is not None:
+            return claim_reply
+
+        missing_categories = self._missing_category_labels(categories)
+        missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
+        return ChatResponse(
+            message_ar=(
+                f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
+                "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
+                "ولا أقدّم قيمًا أو إجراءات غير موثقة."
+            ),
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=True,
+            abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
+        )
 
     def _structured_claim_reply(
         self, message: str, session: Session | None
