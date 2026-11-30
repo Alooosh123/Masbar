@@ -112,6 +112,9 @@ function toAssistantMessage(response: ChatResponse): UiMessage {
 }
 
 function quickRepliesForSession(session: AssistantResponse): string[] {
+  if (session.identified_component?.confirmed && session.state === "IDENTIFIED") {
+    return ["ما وظيفة هذا المكوّن؟", "كيف أشخّص عطلًا؟", "ما مواصفاته الفنية؟", "كيف أصلحه؟"];
+  }
   if (session.state === "AWAITING_LOTO") {
     return ["تحذيرات السلامة", "كيف أكمل العزل؟", "اعرض القطع"];
   }
@@ -221,6 +224,9 @@ function ComponentStrip({
           </bdi>
           <span>{item.arabic_name}</span>
           <small dir="ltr">{item.english_name}</small>
+          <small dir="ltr">
+            {item.verification_status?.toLowerCase() === "verified" ? "VERIFIED" : "UNVERIFIED"}
+          </small>
         </button>
       ))}
     </div>
@@ -272,19 +278,6 @@ function SessionCards({
 
       {showSafety && safety && (
         <SafetyPanel protocol={safety} busy={busy} onConfirm={onConfirmLoto} readOnly={customerView} />
-      )}
-
-      {session.identified_component && !session.procedure_available && (
-        <section className="procedure-blocked" role="alert">
-          <AlertIcon size={18} />
-          <div>
-            <strong>تم إيقاف تعليمات الصيانة</strong>
-            <p>
-              {session.procedure_blocked_reason_ar ||
-                "لا يوجد دليل صيانة وسلامة معتمد ومطابق للطراز. لا تستخدم أي خطوة أو عزم غير موثق."}
-            </p>
-          </div>
-        </section>
       )}
 
       {session.current_step && (
