@@ -433,3 +433,170 @@ def test_3125620_torque_specification_is_not_fabricated(client, monkeypatch):
     assert "Torque values" in body["message_ar"]
     assert "45" not in body["message_ar"]
     assert fake.calls == []
+
+
+def _identified_3125620_session(client) -> str:
+    identified = _chat(client, "", image_base64="AA==", mode="identify")
+    assert identified["session"]["identified_component"]["part_number"] == "312-5620"
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    return session_id
+
+
+def test_flow_b_image_then_repair_question_returns_only_documented_status(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I repair this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Repair, removal, installation, maintenance procedures" in body["message_ar"]
+    assert "لا تبدأ الصيانة" in body["message_ar"]
+    assert "خطوة 1" not in body["message_ar"]
+
+
+def test_flow_c_diagnostic_question_does_not_invent_tests(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How can I diagnose a problem with this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
+    assert "اختبر المقاومة" not in body["message_ar"]
+
+
+def test_flow_d_electrical_question_returns_missing_values_only(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "What is its operating voltage and resistance?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "Physical specifications" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "24 V" not in body["message_ar"]
+
+
+def test_flow_e_compatibility_preserves_preliminary_and_missing_statuses(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "Which engines is this component compatible with?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "C6.4" in body["message_ar"]
+    assert "C6.6" in body["message_ar"]
+    assert "PRELIMINARY" in body["message_ar"]
+    assert "C15 ACERT" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "VERIFIED" not in body["message_ar"]
+
+
+def test_flow_f_post_installation_follow_up_keeps_active_component(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "What should I check after installing it?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "312-5620" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Repair, removal, installation, maintenance procedures" in body["message_ar"]
+
+
+def test_flow_g_new_image_replaces_previous_component_context(client, monkeypatch):
+    from app.adapters.vision.base import VisionResult
+    from app.deps import get_chat_service
+
+    service = get_chat_service()
+    results = iter([
+        VisionResult(part_number="312-5620", confidence=0.96, provider="openrouter"),
+        VisionResult(part_number="DEMO-S7-CTC-01", confidence=0.97, provider="openrouter"),
+    ])
+
+    async def identify_next(image_base64, equipment_model=None, hint=None):
+        return next(results)
+
+    monkeypatch.setattr(service.assistant, "_run_vision", identify_next)
+    first = _chat(client, "", image_base64="AA==")
+    first_session_id = first["session"]["session_id"]
+    _confirm_part(client, first_session_id)
+
+    second = _chat(client, "", image_base64="BB==", session_id=first_session_id)
+    second_session_id = second["session"]["session_id"]
+    assert second_session_id != first_session_id
+    assert second["session"]["identified_component"]["part_number"] == "DEMO-S7-CTC-01"
+    assert second["session"]["equipment_model"] == "Siemens S7-1200 Control Panel"
+
+    follow_up = _chat(
+        client,
+        "What is its operating voltage and resistance?",
+        session_id=second_session_id,
+    )
+    assert "312-5620" not in follow_up["message_ar"]
+    assert follow_up["session"]["identified_component"]["part_number"] == "DEMO-S7-CTC-01"
+
+
+def test_flow_h_missing_verified_procedure_never_uses_similar_component(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I remove this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "مكوّن مشابه" not in body["message_ar"] or "لن أستخدم" in body["message_ar"]
+
+
+def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(client, monkeypatch):
+    from app.adapters.chat.cohere_chat import ChatReply
+    from app.deps import get_chat_service
+    from app.knowledge.manual_index import ManualSearchHit
+
+    class FakeLibrary:
+        documents = [object()]
+
+        def __init__(self):
+            self.search_args = None
+
+        def search(self, query, equipment_model=None, limit=5, component_terms=None):
+            self.search_args = {
+                "query": query,
+                "equipment_model": equipment_model,
+                "limit": limit,
+                "component_terms": component_terms,
+            }
+            return [ManualSearchHit(
+                document_id="siemens-s7",
+                title="S7-1200 Programmable controller",
+                manufacturer="Siemens",
+                document_number="A5E02486680",
+                revision="V4.7",
+                pdf_page_index=10,
+                pdf_page_number=11,
+                printed_page_number=11,
+                section_title="Electrical characteristics",
+                excerpt="The selected module's operating values are described in this section.",
+                source_url="https://support.industry.siemens.com/",
+                score=0.91,
+                record_id="chunk-test-001",
+                source_type="oem_manual",
+                verification_status="UNVERIFIED",
+                verification_notes="No independent content review recorded.",
+            )]
+
+    class EvidenceChat:
+        def __init__(self):
+            self.calls = []
+
+        async def reply(self, message, history=None, context=None, image_base64=None, describe=False, manual_context=None):
+            self.calls.append({"message": message, "history": history, "context": context, "manual_context": manual_context})
+            return ChatReply(text="لم يثبت المقتطف قيمة محددة للجهد أو المقاومة [S1].", provider="fake")
+
+    service = get_chat_service()
+    service.settings.manual_search_enabled = True
+    service.settings.environment = "test"
+    library = FakeLibrary()
+    evidence_chat = EvidenceChat()
+    monkeypatch.setattr("app.deps.get_manual_library", lambda: library)
+    monkeypatch.setattr(service, "chat", evidence_chat)
+
+    start = _chat(client, "ابدأ جلسة على Siemens S7-1200")
+    session_id = start["session"]["session_id"]
+    _chat(client, "حدد القطعة DEMO-S7-CTC-01", session_id=session_id)
+    _confirm_part(client, session_id)
+
+    body = _chat(client, "What is the operating voltage of this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "UNVERIFIED" in body["message_ar"]
+    assert "chunk-test-001" in body["message_ar"]
+    assert library.search_args["equipment_model"] == "Siemens S7-1200 Control Panel"
+    assert "DEMO-S7-CTC-01" in library.search_args["component_terms"]
+    assert evidence_chat.calls[0]["history"] == []
+    assert "UNVERIFIED" in evidence_chat.calls[0]["manual_context"]
