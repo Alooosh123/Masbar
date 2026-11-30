@@ -680,6 +680,19 @@ class ChatService:
         if len(query) < 2:
             return self._system_reply("اكتب السؤال الفني الذي تريد البحث عنه.", session)
 
+        categories = self._question_categories(query)
+        procedure_categories = {"repair", "removal", "installation", "maintenance"}
+        if categories.intersection(procedure_categories):
+            if session is None or session.part_number is None:
+                return self._needs_component_context(session, query)
+            if not session.part_confirmed:
+                return self._component_confirmation_required(session)
+            active_record = self._record(session)
+            if active_record is None or not self.assistant.guard.procedure_is_verified(active_record):
+                return self._grounded_reply(session, query)
+            if active_record.safety.loto_required and not session.loto_confirmed:
+                return self._grounded_reply(session, query)
+
         library = get_manual_library()
         if not library.documents:
             return ChatResponse(
