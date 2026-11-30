@@ -206,8 +206,9 @@ def test_manual_rag_keeps_torque_requests_retrieval_only(tmp_path, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["source"] == "system"
-    assert "المقتطف:" in response.json()["message_ar"]
-    assert "اطلب اعتماد مختص مؤهل" in response.json()["message_ar"]
+    assert "معرّف السجل:" in response.json()["message_ar"]
+    assert "المقتطف:" not in response.json()["message_ar"]
+    assert "لا تنفذ خطوة صيانة" in response.json()["message_ar"]
     assert captured["called"] is False
     reset_caches()
 
@@ -237,7 +238,8 @@ def test_direct_manual_torque_question_uses_retrieval_only(tmp_path, monkeypatch
 
     assert response.status_code == 200
     assert response.json()["source"] == "system"
-    assert "المقتطف:" in response.json()["message_ar"]
+    assert "معرّف السجل:" in response.json()["message_ar"]
+    assert "المقتطف:" not in response.json()["message_ar"]
     assert captured["called"] is False
     reset_caches()
 
