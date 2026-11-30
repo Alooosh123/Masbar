@@ -263,6 +263,11 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
+        if session is not None and session.part_number:
+            explicitly_named_part = self._find_part(message)
+            if explicitly_named_part is not None and explicitly_named_part.part_number != session.part_number:
+                return await self._identify(req, session, message, from_image=False)
+
         # Manual search and generation are opt-in and protected by authenticated
         # API access. The ingestion route independently enforces owner/admin roles.
         if self._is_manual_search(message):
