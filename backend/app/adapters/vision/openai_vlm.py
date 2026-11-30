@@ -12,13 +12,12 @@ from app.knowledge.loader import KnowledgeBase
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """أنت محدد قطع غيار صناعي. مهمتك اختيار القطعة المطابقة من قائمة مرشحين فقط.
-قواعد صارمة:
-1. لا تخترع أي رقم قطعة غير موجود في القائمة.
-2. إذا لم تكن القطعة واضحة أو لم تجد مطابقة، أعد part_number = null.
-3. أعد JSON فقط دون أي نص إضافي بالشكل:
-{"part_number": "..." أو null, "confidence": 0.0-1.0, "bounding_box": [x1,y1,x2,y2], "label": "..."}
-حيث bounding_box إحداثيات نسبية من 0 إلى 1."""
+SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية، لا محلل تقارير صور.
+اقرأ رقم القطعة واسم الشركة والكتابات الظاهرة حرفيًا إن أمكن، وأعد النص المقروء في observed_part_number وmanufacturer وvisible_markings.
+لا تكمل الحروف أو الأرقام غير الواضحة بالتخمين. اختر part_number فقط من قائمة المرشحين إذا دعمت العلامات المرئية المطابقة؛ لا تستنتج الهوية من الشكل وحده.
+إذا لم توجد مطابقة مدعومة، أعد part_number=null وconfidence=0.
+افصل بين OCR المستخرج وبين سجل قاعدة المعرفة، ولا تدّعِ توافقًا أو اعتمادًا.
+أعد JSON فقط بالحقول: part_number وconfidence وbounding_box وlabel وobserved_part_number وmanufacturer وvisible_markings. لا تصف تفاصيل الصورة غير المرتبطة بالتحديد."""
 
 
 class OpenAIVisionAdapter:
