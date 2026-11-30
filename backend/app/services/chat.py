@@ -814,7 +814,15 @@ class ChatService:
             # procedure answer, even when they rank above a verified excerpt.
             hits = verified_hits
 
-        if self.chat is None:
+        answerable_categories = {
+            "repair", "removal", "installation", "maintenance",
+            "diagnostics", "failure", "safety",
+        }
+        allow_question_scoped_generation = bool(categories.intersection(answerable_categories))
+        if self.chat is None or (
+            self._is_restricted_manual_rag_query(query)
+            and not allow_question_scoped_generation
+        ):
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
