@@ -421,17 +421,31 @@ class ManualLibrary:
                 continue
             chunk_terms = _terms(chunk.text)
             if component_terms:
-                metadata_terms = _terms(
-                    " ".join([document.title, document.manufacturer, *document.model_codes])
-                )
-                identifiers = [
-                    term for term in _terms(" ".join(component_terms))
-                    if len(term) >= 3
-                ]
-                if not identifiers or not any(
-                    term in chunk_terms or term in metadata_terms
-                    for term in identifiers
-                ):
+                # Match a complete, distinctive component identifier or name phrase.
+                # A generic token such as "valve", "seal", or "sensor" is not enough
+                # to pull another component's manual section into the answer.
+                candidate_text = normalize_arabic(
+                    " ".join(
+                        [chunk.text, document.title, document.manufacturer, *document.model_codes]
+                    )
+                ).lower()
+                compact_candidate = re.sub(r"[^a-z0-9]", "", candidate_text)
+                matched_component = False
+                for raw_identifier in component_terms:
+                    identifier = normalize_arabic(raw_identifier).strip().lower()
+                    compact_identifier = re.sub(r"[^a-z0-9]", "", identifier)
+                    if not identifier:
+                        continue
+                    if len(identifier.split()) >= 2 and identifier in candidate_text:
+                        matched_component = True
+                        break
+                    if len(identifier) >= 7 and identifier in candidate_text:
+                        matched_component = True
+                        break
+                    if len(compact_identifier) >= 6 and compact_identifier in compact_candidate:
+                        matched_component = True
+                        break
+                if not matched_component:
                     continue
             eligible.append((chunk, document, chunk_terms))
         if not eligible:
