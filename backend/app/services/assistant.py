@@ -835,6 +835,26 @@ class AssistantService:
                 visible_markings=result.visible_markings,
             )
 
+        if result.observed_part_number:
+            observed_key = "".join(
+                character for character in result.observed_part_number.upper()
+                if character.isalnum()
+            )
+            candidate_key = "".join(
+                character for character in record.part_number.upper()
+                if character.isalnum()
+            )
+            if observed_key and observed_key != candidate_key:
+                return None, VisionResult(
+                    part_number=None,
+                    confidence=0.0,
+                    provider=result.provider,
+                    error="ocr_candidate_mismatch",
+                    observed_part_number=result.observed_part_number,
+                    manufacturer=result.manufacturer,
+                    visible_markings=result.visible_markings,
+                )
+
         target_equipment = (
             equipment_model
             if equipment_model in record.equipment_models
