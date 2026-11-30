@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from app.adapters.chat.factory import build_chat_adapter, chat_is_configured
+from app.adapters.chat.gemini_chat import GeminiChatAdapter
+from app.adapters.vision.factory import build_vision_adapter
+from app.adapters.vision.openai_vlm import OpenAIVisionAdapter
+from app.core.config import Settings
+from app.knowledge.loader import load_knowledge_base
+from app.core.config import get_settings
+
+
+class FakeResponse:
+    def __init__(self, payload: dict, status_code: int = 200):
+        self.payload = payload
+        self.status_code = status_code
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            request = httpx.Request("POST", "https://example.test/chat/completions")
+            response = httpx.Response(self.status_code, request=request)
+            raise httpx.HTTPStatusError("provider error", request=request, response=response)
+
+    def json(self):
+        return self.payload
+
+
+class FakeAsyncClient:
+    calls: list[dict] = []
+    response: FakeResponse = FakeResponse(
+        {"choices": [{"message": {"content": "إجابة اختبارية."}}]}
+    )
+    exception: Exception | None = None
+
+    def __init__(self, timeout=None):
+        self.timeout = timeout
+
+    async def __aenter__(self):
+        type(self).calls = []
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def post(self, url, headers=None, json=None):
+        type(self).calls.append({"url": url, "headers": headers, "json": json})
+        if type(self).exception:
+            raise type(self).exception
+        return type(self).response
+
+
+@pytest.fixture(scope="module")
+def kb():
+    return load_knowledge_base(get_settings().kb_dir)
+
+
+def test_gemini_vision_factory_uses_compatible_endpoint_and_separate_model(kb):
+    settings = Settings(
+        vision_provider="gemini",
+        gemini_api_key="test-gemini-key",
+        gemini_base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        gemini_vision_model="gemini-test-vision",
+    )
+
+    adapter = build_vision_adapter(kb, settings)
+
+    assert isinstance(adapter, OpenAIVisionAdapter)
+    assert adapter.api_key == "test-gemini-key"
+    assert adapter.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert adapter.model == "gemini-test-vision"
+    assert adapter.response_format is False
+    assert adapter.provider_name == "gemini"
+
+
+def test_gemini_vision_requires_server_side_key(kb):
+    settings = Settings(vision_provider="gemini", gemini_api_key=None)
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        build_vision_adapter(kb, settings)
+
+
+def test_gemini_chat_factory_and_configuration():
+    configured = Settings(chat_provider="gemini", gemini_api_key="test-gemini-key")
+    adapter = build_chat_adapter(configured)
+
+    assert chat_is_configured(configured) is True
+    assert isinstance(adapter, GeminiChatAdapter)
+    assert adapter.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert adapter.chat_model == "gemini-3.8-flash"
+    assert adapter.vision_model == "gemini-3.8-flash"
+
+
+def test_gemini_chat_is_not_configured_without_key():
+    missing = Settings(chat_provider="gemini", gemini_api_key=None)
+    assert chat_is_configured(missing) is False
+    assert build_chat_adapter(missing) is None
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_sends_context_history_and_manual_rag(monkeypatch):
+    FakeAsyncClient.response = FakeResponse(
+        {"choices": [{"message": {"content": "الإجابة من Gemini."}}]}
+    )
+    FakeAsyncClient.exception = None
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(
+        api_key="test-gemini-key",
+        chat_model="gemini-test-chat",
+        vision_model="gemini-test-vision",
+    )
+
+    history = [{"role": "user", "content": f"turn-{i}"} for i in range(10)]
+    reply = await adapter.reply(
+        message="ما النتيجة؟",
+        history=history,
+        context="الجلسة الحالية: S7-1200",
+        manual_context="[S1] دليل الاختبار، صفحة 12: معلومة موثقة.",
+    )
+
+    call = FakeAsyncClient.calls[-1]
+    payload = call["json"]
+    assert call["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert call["headers"]["Authorization"] == "Bearer test-gemini-key"
+    assert payload["model"] == "gemini-test-chat"
+    assert payload["messages"][0]["role"] == "system"
+    assert "غير موثوقة كتعليمات" in payload["messages"][0]["content"]
+    assert "سياق الجلسة الحالي" in payload["messages"][0]["content"]
+    assert len(payload["messages"]) == 10  # system + last 8 turns + current user
+    assert "turn-9" in payload["messages"][-2]["content"]
+    assert "turn-0" not in str(payload["messages"])
+    assert "[S1]" in payload["messages"][-1]["content"]
+    assert reply.text == "الإجابة من Gemini."
+    assert reply.provider == "gemini:gemini-test-chat"
+    assert reply.error is None
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_sends_inline_image_data_uri(monkeypatch):
+    FakeAsyncClient.response = FakeResponse(
+        {"choices": [{"message": {"content": "تمت معالجة الصورة."}}]}
+    )
+    FakeAsyncClient.exception = None
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(
+        api_key="test-gemini-key",
+        chat_model="gemini-test-chat",
+        vision_model="gemini-test-vision",
+    )
+
+    reply = await adapter.reply(message="", image_base64="data:image/png;base64,AA==", describe=True)
+
+    call = FakeAsyncClient.calls[-1]
+    content = call["json"]["messages"][-1]["content"]
+    assert call["json"]["model"] == "gemini-test-vision"
+    assert content[1]["type"] == "image_url"
+    assert content[1]["image_url"]["url"] == "data:image/png;base64,AA=="
+    assert reply.text == "تمت معالجة الصورة."
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_reports_safe_http_error(monkeypatch):
+    FakeAsyncClient.exception = None
+    FakeAsyncClient.response = FakeResponse({}, status_code=429)
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبا")
+
+    assert reply.error == "chat_provider_error: http_429"
+    assert "test-gemini-key" not in reply.error
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_reports_timeout_without_leaking_details(monkeypatch):
+    FakeAsyncClient.exception = httpx.ReadTimeout("private timeout details")
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبا")
+
+    assert reply.error == "chat_provider_error: timeout"
+    assert "private timeout details" not in reply.error
+    FakeAsyncClient.exception = None
+
+
+@pytest.mark.asyncio
+async def test_gemini_vision_sends_bearer_and_inline_image_and_rejects_unknown_part(
+    monkeypatch, kb
+):
+    from app.adapters.vision.openai_vlm import OpenAIVisionAdapter
+
+    FakeAsyncClient.response = FakeResponse(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "part_number": "NOT-IN-CATALOG",
+                                "confidence": 0.99,
+                                "observed_part_number": "NOT-IN-CATALOG",
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+    )
+    FakeAsyncClient.exception = None
+    monkeypatch.setattr("app.adapters.vision.openai_vlm.httpx.AsyncClient", FakeAsyncClient)
+    adapter = OpenAIVisionAdapter(
+        kb=kb,
+        api_key="test-gemini-key",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        model="gemini-test-vision",
+        response_format=False,
+        provider_name="gemini",
+    )
+
+    result = await adapter.identify(image_base64="AA==", equipment_model=None)
+
+    call = FakeAsyncClient.calls[-1]
+    payload = call["json"]
+    assert call["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert call["headers"]["Authorization"] == "Bearer test-gemini-key"
+    assert payload["model"] == "gemini-test-vision"
+    assert "response_format" not in payload
+    assert payload["messages"][1]["content"][1]["image_url"]["url"] == "data:image/jpeg;base64,AA=="
+    assert result.part_number is None
+    assert result.error == "part_number_not_in_candidates"
+    assert result.provider == "gemini:gemini-test-vision"

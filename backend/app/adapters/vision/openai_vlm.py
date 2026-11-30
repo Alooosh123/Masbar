@@ -31,6 +31,7 @@ class OpenAIVisionAdapter:
         model: str = "gpt-4o-mini",
         timeout_seconds: float = 30.0,
         response_format: bool = True,
+        provider_name: str = "openai-compatible",
     ):
         self.kb = kb
         self.api_key = api_key
@@ -38,6 +39,7 @@ class OpenAIVisionAdapter:
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.response_format = response_format
+        self.provider_name = provider_name
 
     async def identify(
         self,
@@ -45,7 +47,7 @@ class OpenAIVisionAdapter:
         equipment_model: str | None,
         hint: str | None = None,
     ) -> VisionResult:
-        provider = f"openai-compatible:{self.model}"
+        provider = f"{self.provider_name}:{self.model}"
         if not image_base64:
             return VisionResult(part_number=None, confidence=0.0, provider=provider, error="image_required")
 

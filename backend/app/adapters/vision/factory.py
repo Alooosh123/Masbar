@@ -9,6 +9,7 @@ from app.knowledge.loader import KnowledgeBase
 DEFAULT_VISION_MODELS = {
     "openai": "gpt-4o-mini",
     "cohere": "command-a-vision-07-2025",
+    "gemini": "gemini-3.8-flash",
 }
 
 
@@ -21,7 +22,22 @@ def build_vision_adapter(kb: KnowledgeBase, settings: Settings):
     if provider not in {*DEFAULT_VISION_MODELS, "openrouter"}:
         raise RuntimeError(
             f"Unsupported VISION_PROVIDER={settings.vision_provider!r}. "
-            "Use mock, openai, cohere, or openrouter."
+            "Use mock, openai, cohere, openrouter, or gemini."
+        )
+
+    if provider == "gemini":
+        if not settings.gemini_api_key:
+            raise RuntimeError(
+                "VISION_PROVIDER=gemini but GEMINI_API_KEY is not set."
+            )
+        return OpenAIVisionAdapter(
+            kb=kb,
+            api_key=settings.gemini_api_key,
+            base_url=settings.gemini_base_url,
+            model=settings.gemini_vision_model,
+            timeout_seconds=settings.vision_timeout_seconds,
+            response_format=False,
+            provider_name="gemini",
         )
 
     model = settings.vision_model or DEFAULT_VISION_MODELS.get(provider)

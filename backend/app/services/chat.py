@@ -4,6 +4,7 @@ import logging
 import re
 
 from app.adapters.chat.cohere_chat import CohereChatAdapter
+from app.adapters.chat.gemini_chat import GeminiChatAdapter
 from app.core.arabic import normalize_arabic, term_in_text, tokenize
 from app.core.config import Settings
 from app.domain.api_models import (
@@ -198,7 +199,7 @@ class ChatService:
         assistant: AssistantService,
         kb: KnowledgeBase,
         store: SessionStore,
-        chat: CohereChatAdapter | None,
+        chat: CohereChatAdapter | GeminiChatAdapter | None,
         settings: Settings,
     ):
         self.assistant = assistant
@@ -1347,7 +1348,7 @@ class ChatService:
             return ChatResponse(
                 message_ar=(
                     "خدمة الإجابة الذكية غير مهيأة حالياً. أضف مفتاح مزود الذكاء "
-                    "في إعدادات الخادم (COHERE_API_KEY) وحدد CHAT_PROVIDER=cohere، "
+                    "في إعدادات الخادم (GEMINI_API_KEY أو COHERE_API_KEY) وتأكد من ضبط CHAT_PROVIDER على gemini أو cohere، "
                     "ثم أعد تشغيل Backend. لا أريد إظهار ردود وهمية على أنها إجابات حقيقية."
                 ),
                 source="system",
@@ -1387,7 +1388,7 @@ class ChatService:
             return ChatResponse(
                 message_ar=(
                     "وصلت الصورة إلى التطبيق، لكن خدمة فهم الصور غير مهيأة. "
-                    "أضف COHERE_API_KEY إلى إعدادات الخادم، وتأكد من ضبط VISION_MODEL "
+                    "أضف GEMINI_API_KEY أو COHERE_API_KEY إلى إعدادات الخادم، وتأكد من ضبط CHAT_PROVIDER ونموذج الصور "
                     "على نموذج يدعم الصور، ثم أعد تشغيل Backend."
                 ),
                 source="system",
