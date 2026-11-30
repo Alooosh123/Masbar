@@ -269,22 +269,24 @@ def test_maintenance_question_with_session_uses_manual_retrieval(client, monkeyp
     assert fake.calls == []
 
 
-def test_explicit_image_identification_uses_grounded_part(client, monkeypatch):
+def test_explicit_image_identification_uses_global_catalog_and_new_session(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     start = _chat(client, "ابدأ جلسة على C15")
-    session_id = start["session"]["session_id"]
+    old_session_id = start["session"]["session_id"]
 
     body = _chat(
         client,
         "حدد القطعة 312-5620",
         image_base64="AA==",
         mode="identify",
-        session_id=session_id,
+        session_id=old_session_id,
     )
     assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
-    _confirm_part(client, session_id)
-    assert fake.calls == []  # identification never goes through the LLM
+    new_session_id = body["session"]["session_id"]
+    assert new_session_id != old_session_id
+    _confirm_part(client, new_session_id)
+    assert fake.calls == []
 
 
 def test_chat_unhandled_provider_exception_returns_safe_service_error(client, monkeypatch):
@@ -332,7 +334,7 @@ def test_general_questions_are_answered_by_configured_chat_provider(client, monk
     assert fake.calls[0]["message"] == "اشرح لي باختصار ما وظيفة المضخة؟"
 
 
-def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
+def test_legacy_describe_mode_is_identification_only(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(
         client,
@@ -340,12 +342,11 @@ def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
         image_base64="AA==",
         mode="describe",
     )
-    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
     assert body["source"] == "vision"
-    assert not body["abstained"]
-    assert len(fake.calls) == 1
-    assert fake.calls[0]["image_base64"] == "AA=="
-    assert fake.calls[0]["describe"] is True
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert "ما الذي تريد معرفته" in body["message_ar"]
+    assert fake.calls == []
 
 def test_general_chat_reports_missing_provider_configuration(client, monkeypatch):
     service = get_chat_service()
@@ -356,7 +357,7 @@ def test_general_chat_reports_missing_provider_configuration(client, monkeypatch
     assert "مزود المحادثة غير مهيأ" in body["abstention_reason_ar"]
 
 
-def test_image_description_reports_missing_provider_configuration(client, monkeypatch):
+def test_image_identification_does_not_depend_on_general_chat_provider(client, monkeypatch):
     service = get_chat_service()
     monkeypatch.setattr(service, "chat", None)
     body = _chat(
@@ -365,8 +366,9 @@ def test_image_description_reports_missing_provider_configuration(client, monkey
         image_base64="AA==",
         mode="describe",
     )
-    assert body["abstained"] is True
-    assert "فهم الصور غير مهيأة" in body["message_ar"]
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert not body["abstained"]
 
 
 def test_3125620_function_question_uses_preliminary_knowledge(client, monkeypatch):
