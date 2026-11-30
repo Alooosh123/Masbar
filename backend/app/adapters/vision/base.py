@@ -14,6 +14,7 @@ class VisionResult:
     observed_part_number: str | None = None
     manufacturer: str | None = None
     visible_markings: tuple[str, ...] = ()
+    candidate_part_numbers: tuple[str, ...] = ()
 
 
 def clamp_box(box: list[float] | tuple[float, ...] | None) -> tuple[float, float, float, float] | None:
