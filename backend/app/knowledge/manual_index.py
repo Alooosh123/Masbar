@@ -103,6 +103,9 @@ class ManualDocumentSummary(BaseModel):
     pages_requiring_ocr: int
     indexed_at: datetime
     source_url: str | None
+    source_type: str = "other"
+    verification_status: str = "UNVERIFIED"
+    verification_notes: str | None = None
 
 
 class ManualSearchHit(BaseModel):
@@ -389,6 +392,9 @@ class ManualLibrary:
                 pages_requiring_ocr=document.pages_requiring_ocr,
                 indexed_at=document.indexed_at,
                 source_url=str(document.source_url) if document.source_url else None,
+                source_type=document.source_type,
+                verification_status=document.verification_status,
+                verification_notes=document.verification_notes,
             )
             for document in sorted(self.documents.values(), key=lambda item: item.title.lower())
         ]
