@@ -975,6 +975,165 @@ class ChatService:
         )
 
 
+    def _component_confirmation_required(self, session: Session) -> ChatResponse:
+        record = self._record(session)
+        name = record.arabic_name if record else "المكوّن المحدد"
+        number = record.part_number if record else session.part_number or ""
+        return ChatResponse(
+            message_ar=(
+                f"المكوّن المقترح هو {name} ({number}). "
+                "أكد الهوية من بطاقة المكوّن أولًا؛ لن أستخدم إجراءات أو مواصفات قبل التأكيد."
+            ),
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=["تأكيد هوية القطعة", "إعادة تحديد القطعة"],
+            abstained=True,
+            abstention_reason_ar="تأكيد هوية المكوّن مطلوب قبل استرجاع معلوماته الفنية.",
+        )
+
+    def _needs_component_context(self, session: Session | None, message: str) -> ChatResponse:
+        if session is not None and session.part_number is None:
+            prompt = "الجلسة الحالية لا تحتوي على مكوّن محدد. أرسل صورة للمكوّن أو رقم القطعة أولًا."
+        else:
+            prompt = "حدد المكوّن أولًا بإرسال صورته أو رقم القطعة؛ بعدها سأبحث حسب سؤالك فقط."
+        return ChatResponse(
+            message_ar=prompt,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=["التقاط صورة للمكوّن"],
+            abstained=True,
+            abstention_reason_ar="لا يوجد سياق مكوّن محدد يمكن ربط السؤال به.",
+        )
+
+    def _question_categories(self, message: str) -> set[str]:
+        normalized = normalize_arabic(message)
+        groups = {
+            "identification": ("identify", "identity", "what is this", "part number", "اسم القطعه", "ما هذه", "ماهي", "ما هي", "رقم القطعه", "تعريف"),
+            "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
+            "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
+            "installation": ("install", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
+            "diagnostics": ("diagnos", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
+            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "سبب العطل", "اعراض", "أعراض", "فشل"),
+            "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف"),
+            "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
+            "compatibility": ("compat", "fitment", "application", "engine", "compatible", "يناسب", "توافق", "انطباق", "المحركات", "المحرك"),
+            "safety": ("safety", "hazard", "warning", "loto", "lockout", "isolation", "سلامة", "تحذير", "مخاطر", "عزل"),
+        }
+        return {
+            category
+            for category, terms in groups.items()
+            if any(term_in_text(normalized, term) for term in terms)
+        }
+
+    def _is_component_technical_question(self, message: str) -> bool:
+        return bool(self._question_categories(message))
+
+    async def _question_driven_reply(self, session: Session, message: str) -> ChatResponse:
+        if not session.part_confirmed:
+            return self._component_confirmation_required(session)
+
+        claim_reply = self._structured_claim_reply(message, session)
+        if claim_reply is not None:
+            return claim_reply
+
+        categories = self._question_categories(message)
+        record = self._record(session)
+        if record is None:
+            return self._needs_component_context(session, message)
+
+        if "identification" in categories:
+            status = "VERIFIED" if self.kb.data_status_for(record.part_number) == "verified" else "UNVERIFIED"
+            return ChatResponse(
+                message_ar=(
+                    f"اسم المكوّن في سجل قاعدة المعرفة: {record.arabic_name} "
+                    f"({record.english_name}).\nرقم القطعة: {record.part_number}.\n"
+                    f"حالة دليل الهوية: {status}.\n"
+                    "هذا يصف سجل المعرفة المتاح ولا يثبت التوافق مع معدة أخرى."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=status != "VERIFIED",
+                abstention_reason_ar="سجل الهوية غير موثق من مصدر OEM." if status != "VERIFIED" else None,
+            )
+
+        preliminary = self._preliminary_component_reply(message, session)
+        if preliminary is not None:
+            return preliminary
+
+        if not self.settings.manual_search_available:
+            return ChatResponse(
+                message_ar=(
+                    "لم أقدّم إجابة فنية لأن البحث في كتيبات OEM غير متاح ضمن إعدادات الوصول الحالية، "
+                    "وسجل هذا المكوّن لا يحتوي على دليل موثق كافٍ لهذا السؤال. "
+                    "أعد المحاولة بعد إتاحة البحث المصرّح به أو توفير دليل OEM مطابق."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
+            )
+        return await self._manual_search_reply(session, message)
+
+    def _structured_claim_reply(
+        self, message: str, session: Session | None
+    ) -> ChatResponse | None:
+        record = self._find_part(message)
+        if record is None and session is not None and session.part_number == TARGET_PART:
+            record = self.kb.get_component(TARGET_PART)
+        if record is None or record.part_number != TARGET_PART:
+            return None
+
+        categories = self._question_categories(message)
+        relevant = categories.intersection({"identification", "compatibility", "specifications", "diagnostics", "repair", "removal", "installation", "maintenance", "failure"})
+        if not relevant:
+            return None
+
+        data = load_claims()
+        if data is None:
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحميل سجل التحقق المنظم للقطعة 312-5620. "
+                    "امتنع مسبار عن عرض ادعاءات أو مواصفات غير متاحة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="سجل التحقق مفقود أو غير صالح؛ لا يمكن الاعتماد على بيانات بديلة.",
+            )
+
+        message_ar = format_claim_answer(data, message)
+        operational = bool(relevant.intersection({
+            "specifications", "diagnostics", "repair", "removal", "installation", "maintenance", "safety"
+        }))
+        if operational:
+            message_ar += (
+                "\n\nلم يُعثر على إجراء أو مواصفة موثقة لهذا الرقم في سجل الأدلة. "
+                "لا تبدأ الصيانة اعتمادًا على الادعاءات الأولية أو غير المتحققة."
+            )
+        selected_statuses = [
+            item["status"] for item in data["claims"]
+            if (
+                ("identity" in item["type"] and "identification" in relevant)
+                or (item["type"] in {"equipment_application", "engine_application", "related_part", "pump_association"} and "compatibility" in relevant)
+                or (item["type"] in {"specification", "diagnostics", "procedure", "torque"} and relevant.intersection({"specifications", "diagnostics", "repair", "removal", "installation", "maintenance"}))
+            )
+        ]
+        unresolved = any(status != "VERIFIED" for status in selected_statuses) or not selected_statuses
+        return ChatResponse(
+            message_ar=message_ar,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=unresolved or operational,
+            abstention_reason_ar=(
+                "الادعاءات المتاحة أولية أو غير متحققة أو غير موجودة؛ يلزم مصدر OEM مطابق."
+                if unresolved or operational else None
+            ),
+        )
+
     def _preliminary_component_reply(
         self, message: str, session: Session | None
     ) -> ChatResponse | None:
