@@ -149,7 +149,7 @@ def test_identify_by_part_number_from_chat(client):
     assert confirmed["identified_component"]["confirmed"] is True
     assert confirmed["state"] == "IDENTIFIED"
     assert confirmed["current_step"] is None
-    assert confirmed["safety_lockout"] is None
+    assert confirmed["safety_lockout"]["source_status"] == "unverified"
     assert "ما الذي تريد معرفته" in confirmed["assistant_message_ar"]
 
 
@@ -163,7 +163,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     confirmed = _confirm_part(client, session_id)
     assert confirmed["state"] == "IDENTIFIED"
     assert confirmed["current_step"] is None
-    assert confirmed["safety_lockout"] is None
+    assert confirmed["safety_lockout"]["checklist"] == []
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
     assert blocked["session"]["state"] == "IDENTIFIED"
