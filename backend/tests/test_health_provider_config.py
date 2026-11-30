@@ -30,6 +30,22 @@ def test_health_reports_cohere_vision_as_configured(monkeypatch):
     assert health["vision_ready"] is True
 
 
+
+
+def test_health_reports_gemini_vision_and_chat_as_configured(monkeypatch):
+    health = _health_with_env(
+        monkeypatch,
+        VISION_PROVIDER="gemini",
+        CHAT_PROVIDER="gemini",
+        GEMINI_API_KEY="test-gemini-key",
+    )
+
+    assert health["vision_provider"] == "gemini"
+    assert health["vision_ready"] is True
+    assert health["chat_provider"] == "gemini"
+    assert health["chat_ready"] is True
+
+
 def test_health_reports_missing_vision_key(monkeypatch):
     health = _health_with_env(
         monkeypatch,
