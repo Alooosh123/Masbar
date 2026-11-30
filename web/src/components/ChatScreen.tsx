@@ -255,7 +255,7 @@ function SessionCards({
   const safety = session.safety_lockout;
   const showSafety =
     safety !== null &&
-    (safety.loto_required || safety.warnings_ar.length > 0 || safety.acknowledged_by_technician);
+    (session.state === "AWAITING_LOTO" || safety.acknowledged_by_technician);
 
   return (
     <div className="chat-session-cards">
