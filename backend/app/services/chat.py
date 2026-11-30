@@ -735,9 +735,14 @@ class ChatService:
             active_record = self._record(session)
             if active_record is None:
                 return self._needs_component_context(session, query)
-            gate_reply = self._procedure_gate_reply(session, active_record)
-            if gate_reply is not None:
-                return gate_reply
+            # The catalog record may be preliminary while an imported, exact-
+            # component OEM manual is independently VERIFIED. Preserve the
+            # existing LOTO gate for verified catalog procedures, but do not
+            # block evidence retrieval before checking the manual index.
+            if self.assistant.guard.procedure_is_verified(active_record):
+                gate_reply = self._procedure_gate_reply(session, active_record)
+                if gate_reply is not None:
+                    return gate_reply
 
         library = get_manual_library()
         if not library.documents:
@@ -791,19 +796,23 @@ class ChatService:
         categories = self._question_categories(query)
         procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         verified_hits = [hit for hit in hits if hit.verification_status == "VERIFIED"]
-        if categories.intersection(procedure_categories) and not verified_hits:
-            return ChatResponse(
-                message_ar=(
-                    "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
-                    "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
-                    + self._manual_source_lines(hits)
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
-            )
+        if categories.intersection(procedure_categories):
+            if not verified_hits:
+                return ChatResponse(
+                    message_ar=(
+                        "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
+                        "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
+                        + self._manual_source_lines(hits)
+                    ),
+                    source="system",
+                    session=self._safe_session(session),
+                    quick_replies=self._base_quick_replies(session),
+                    abstained=True,
+                    abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
+                )
+            # Never pass PRELIMINARY/UNVERIFIED excerpts into an executable
+            # procedure answer, even when they rank above a verified excerpt.
+            hits = verified_hits
 
         if self.chat is None or self._is_restricted_manual_rag_query(query):
             return self._manual_snippets_reply(session, query, hits)
