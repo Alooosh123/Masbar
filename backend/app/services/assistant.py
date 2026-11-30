@@ -140,7 +140,12 @@ class AssistantService:
         )
 
     # ----------------------------------------------------------------- identify
-    async def identify(self, session_id: str, req: IdentifyRequest) -> AssistantResponse:
+    async def identify(
+        self,
+        session_id: str,
+        req: IdentifyRequest,
+        identification_source_override: IdentificationSource | None = None,
+    ) -> AssistantResponse:
         session = self.store.get(session_id)
         self._reset_identification(session)
         self.store.audit(session, "identification_started", "بدأت محاولة تحديد القطعة")
@@ -151,16 +156,9 @@ class AssistantService:
         bounding_box = req.bounding_box
         candidates: list[RetrievalCandidate] = []
 
-        if req.image_base64 and not req.transcript and not req.part_number:
-            return self._inspection_response(
-                session,
-                "وصلت الصورة لكن لم يصل السؤال. أرسل سؤالك أو وصف المشكلة مع الصورة قبل متابعة التحديد.",
-                event="identification_missing_question",
-            )
-
         if req.part_number:
             record = self.guard.require_component(req.part_number)
-            source = IdentificationSource.MANUAL
+            source = identification_source_override or IdentificationSource.MANUAL
             if confidence is None:
                 confidence = 1.0
 
@@ -814,8 +812,53 @@ class AssistantService:
             return top.record, hits
         return None, hits
 
+    async def identify_from_image(
+        self,
+        image_base64: str,
+        hint: str | None = None,
+        equipment_model: str | None = None,
+    ) -> tuple[AssistantResponse | None, VisionResult]:
+        """Identify against the full supported catalog before creating a scoped session."""
+        result = await self._run_vision(image_base64, equipment_model, hint)
+        if result.error or not result.part_number:
+            return None, result
+
+        record = self.kb.get_component(result.part_number)
+        if record is None:
+            return None, VisionResult(
+                part_number=None,
+                confidence=0.0,
+                provider=result.provider,
+                error="part_number_not_in_knowledge_base",
+                observed_part_number=result.observed_part_number,
+                manufacturer=result.manufacturer,
+                visible_markings=result.visible_markings,
+            )
+
+        target_equipment = (
+            equipment_model
+            if equipment_model in record.equipment_models
+            else record.equipment_models[0]
+        )
+        session = self.store.create(target_equipment)
+        source = (
+            IdentificationSource.VISION_MOCK
+            if result.provider.startswith("mock")
+            else IdentificationSource.VISION_VLM
+        )
+        response = await self.identify(
+            session.id,
+            IdentifyRequest(
+                part_number=record.part_number,
+                visual_confidence=result.confidence,
+                bounding_box=result.bounding_box,
+            ),
+            identification_source_override=source,
+        )
+        return response, result
+
     async def _run_vision(
-        self, image_base64: str, equipment_model: str, hint: str | None
+        self, image_base64: str, equipment_model: str | None, hint: str | None
     ) -> VisionResult:
         try:
             return await self.vision.identify(image_base64, equipment_model, hint)
