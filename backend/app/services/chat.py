@@ -1250,7 +1250,7 @@ class ChatService:
             + format_claim_answer(data, message)
         )
         operational = bool(relevant.intersection({
-            "specifications", "diagnostics", "repair", "removal",
+            "specifications", "diagnostics", "failure", "repair", "removal",
             "installation", "maintenance", "safety",
         }))
         if operational:
