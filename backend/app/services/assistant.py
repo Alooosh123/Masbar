@@ -1075,9 +1075,7 @@ class AssistantService:
                 verification_status=data_status,
                 confirmed=session.part_confirmed,
             )
-            if session.part_confirmed and (
-                session.state == SessionState.AWAITING_LOTO or session.loto_confirmed
-            ):
+            if session.part_confirmed:
                 safety = self.guard.build_safety(
                     record, session.confirmed_items, session.loto_confirmed
                 )
