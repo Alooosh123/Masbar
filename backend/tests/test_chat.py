@@ -602,3 +602,31 @@ def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(cl
     assert "DEMO-S7-CTC-01" in library.search_args["component_terms"]
     assert evidence_chat.calls[0]["history"] == []
     assert "UNVERIFIED" in evidence_chat.calls[0]["manual_context"]
+
+
+def test_image_without_exact_match_returns_preliminary_catalog_candidates(client, monkeypatch):
+    from app.adapters.vision.base import VisionResult
+
+    service = get_chat_service()
+
+    async def candidate_only(*args, **kwargs):
+        return None, VisionResult(
+            part_number=None,
+            confidence=0.61,
+            provider="cohere:test-model",
+            error="no_match",
+            observed_part_number="312-56?0",
+            manufacturer="Caterpillar",
+            visible_markings=("Caterpillar", "312-56?0"),
+            candidate_part_numbers=("312-5620",),
+        )
+
+    monkeypatch.setattr(service.assistant, "identify_from_image", candidate_only)
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+
+    assert body["source"] == "vision"
+    assert body["abstained"] is False
+    assert body["session"] is None
+    assert [item["part_number"] for item in body["components"]] == ["312-5620"]
+    assert "ترشيحات أولية" in body["message_ar"]
+    assert "تحديدًا مؤكدًا" in body["message_ar"]
