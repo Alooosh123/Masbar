@@ -172,6 +172,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     assert loto.json()["detail"]["code"] == "safety_not_verified"
 
     torque = _chat(client, "كم العزم؟", session_id=session_id)
+    assert "NOT FOUND" in torque["message_ar"]
     assert "45" not in torque["message_ar"]
     assert torque["session"]["current_step"] is None
     assert torque["session"]["procedure_available"] is False
