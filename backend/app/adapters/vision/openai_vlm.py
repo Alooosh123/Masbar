@@ -43,14 +43,14 @@ class OpenAIVisionAdapter:
     async def identify(
         self,
         image_base64: str | None,
-        equipment_model: str,
+        equipment_model: str | None,
         hint: str | None = None,
     ) -> VisionResult:
         provider = f"openai-compatible:{self.model}"
         if not image_base64:
             return VisionResult(part_number=None, confidence=0.0, provider=provider, error="image_required")
 
-        candidates = self.kb.components_for(equipment_model)
+        candidates = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
         if not candidates:
             return VisionResult(
                 part_number=None, confidence=0.0, provider=provider, error="no_components_for_equipment"
@@ -60,10 +60,10 @@ class OpenAIVisionAdapter:
             f"- {c.part_number} | {c.english_name} | {c.arabic_name}" for c in candidates
         )
         user_text = (
-            f"المعدة: {equipment_model}\n"
+            f"سياق المعدة: {equipment_model or 'غير محدد؛ استخدم جميع المرشحين'}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
             f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اختر القطعة الظاهرة في الصورة. أعد JSON صالحًا فقط."
+            "اقرأ الوسم أولًا واختر مرشحًا فقط عند وجود دليل مرئي. أعد JSON صالحًا فقط."
         )
         image_url = image_base64
         if not image_url.startswith("data:"):
@@ -140,6 +140,10 @@ class OpenAIVisionAdapter:
                 part_number=None, confidence=0.0, provider=provider, error=parse_error
             )
 
+        observed_part_number = str(parsed.get("observed_part_number") or "").strip() or None
+        manufacturer = str(parsed.get("manufacturer") or "").strip() or None
+        raw_markings = parsed.get("visible_markings")
+        visible_markings = tuple(item.strip() for item in raw_markings if isinstance(item, str) and item.strip()) if isinstance(raw_markings, list) else ()
         part_number = parsed.get("part_number")
         if part_number is None:
             return VisionResult(
@@ -147,6 +151,9 @@ class OpenAIVisionAdapter:
                 confidence=_safe_confidence(parsed.get("confidence")),
                 provider=provider,
                 error="no_match",
+                observed_part_number=observed_part_number,
+                manufacturer=manufacturer,
+                visible_markings=visible_markings,
             )
 
         allowed = {c.part_number.upper() for c in candidates}
@@ -155,6 +162,9 @@ class OpenAIVisionAdapter:
             return VisionResult(
                 part_number=None, confidence=0.0, provider=provider,
                 error="part_number_not_in_candidates",
+                observed_part_number=observed_part_number,
+                manufacturer=manufacturer,
+                visible_markings=visible_markings,
             )
 
         label = parsed.get("label")
@@ -164,6 +174,9 @@ class OpenAIVisionAdapter:
             bounding_box=clamp_box(parsed.get("bounding_box")),
             label=label.strip() if isinstance(label, str) and label.strip() else None,
             provider=provider,
+            observed_part_number=observed_part_number,
+            manufacturer=manufacturer,
+            visible_markings=visible_markings,
         )
 
 
