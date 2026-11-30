@@ -109,6 +109,12 @@ def test_manual_search_can_be_scoped_to_component_and_preserves_evidence_metadat
         equipment_model="Grundfos CR 5 Model A",
         component_terms=["fuel injection actuator"],
     ) == []
+    # A generic shared word is not enough to associate a manual chunk with a component.
+    assert library.search(
+        "shaft seal replacement",
+        equipment_model="Grundfos CR 5 Model A",
+        component_terms=["seal"],
+    ) == []
 
 
 def test_manual_verification_status_and_source_type_survive_index_loading(tmp_path):
