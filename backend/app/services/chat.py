@@ -216,21 +216,10 @@ class ChatService:
         if not message and not has_image:
             return self._welcome()
 
-        if has_image and not message:
-            return ChatResponse(
-                message_ar="وصلت الصورة لكن لم يصل السؤال. اكتب سؤالك أو أرسل سؤالًا صوتيًا مع الصورة حتى أتمكن من متابعة الرحلة.",
-                source="system",
-                session=self._safe_session(session),
-                abstained=True,
-                abstention_reason_ar="السؤال مطلوب مع الصورة وفق متطلبات MVP.",
-                quick_replies=["اكتب سؤالك", "ابدأ الاستماع"],
-            )
-
-        # Explicit UI modes win over text heuristics.
-        if has_image and req.mode == "identify":
+        # Every uploaded image starts component identification. Legacy describe mode
+        # is intentionally routed here too; no unsolicited visual report is generated.
+        if has_image:
             return await self._identify(req, session, message, from_image=True)
-        if has_image and req.mode == "describe":
-            return await self._describe_image(req, session, message)
 
         if self._is_close_camera(message):
             return ChatResponse(
@@ -274,15 +263,11 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
-        # Preliminary component notes are retrieved from the existing KB record.
-        # This narrow path never delegates unsupported maintenance facts to the LLM.
-        component_reply = self._preliminary_component_reply(message, session)
-        if component_reply is not None:
-            return component_reply
-
         # Manual search and generation are opt-in and protected by authenticated
         # API access. The ingestion route independently enforces owner/admin roles.
         if self._is_manual_search(message):
+            if session is not None and session.part_number and not session.part_confirmed:
+                return self._component_confirmation_required(session)
             if not self.settings.manual_search_available:
                 return ChatResponse(
                     message_ar=(
