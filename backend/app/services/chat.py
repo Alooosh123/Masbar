@@ -292,6 +292,8 @@ class ChatService:
                 if claim_reply is not None:
                     return claim_reply
                 return await self._identify(req, session, message, from_image=False)
+            if categories == {"function"}:
+                return await self._general_reply(req, session, message)
             return self._needs_component_context(session, message)
 
         # Safety-critical deterministic commands continue through the existing
@@ -980,11 +982,12 @@ class ChatService:
         groups = {
             "identification": ("identify", "identity", "what is this", "part number", "اسم القطعه", "ما هذه", "ماهي", "ما هي", "رقم القطعه", "تعريف"),
             "function": ("function", "purpose", "what does it do", "وظيفه", "وظيفة", "دور المكوّن", "ماذا يفعل"),
+            "inspection": ("initial inspection", "inspection", "inspect", "فحص اولي", "فحص أولي", "معاينه", "معاينة"),
             "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
             "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
             "installation": ("install", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
             "diagnostics": ("diagnos", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
-            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "سبب العطل", "اعراض", "أعراض", "فشل"),
+            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "low", "high", "drop", "leak", "overheat", "noise", "vibration", "سبب العطل", "اعراض", "أعراض", "فشل", "تسريب", "تهريب", "انخفاض", "ارتفاع"),
             "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "torque", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف", "عزم", "شد"),
             "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
             "compatibility": ("compat", "fitment", "application", "engine", "compatible", "يناسب", "توافق", "انطباق", "المحركات", "المحرك"),
