@@ -876,6 +876,22 @@ class AssistantService:
             ),
             identification_source_override=source,
         )
+        if response.identified_component is None:
+            candidate_records = [
+                self.kb.get_component(part_number)
+                for part_number in (result.candidate_part_numbers or (record.part_number,))
+            ]
+            response.retrieval_candidates = [
+                self._candidate(
+                    RetrievalHit(
+                        record=candidate_record,
+                        score=0.0,
+                        reasons=("vision_preliminary_candidate",),
+                    )
+                )
+                for candidate_record in candidate_records
+                if candidate_record is not None
+            ][:3]
         return response, result
 
     async def _run_vision(
