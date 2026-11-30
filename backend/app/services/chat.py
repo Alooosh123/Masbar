@@ -712,11 +712,11 @@ class ChatService:
         from app.deps import get_manual_library
 
         patterns = (
-            r"ابحث\s+في\s+الكتيبات?\s+(?:عن|حول)\s+",
-            r"ابحث\s+في\s+الدليل\s+(?:عن|حول)\s+",
-            r"ابحث\s+بالكتيب\s+(?:عن|حول)\s+",
-            r"(?:اسأل|اسال)\s+(?:في\s+)?الكتيبات?\s+(?:عن|حول)\s+",
-            r"(?:search|find|ask)\s+(?:in\s+)?manuals?\s+(?:for|about)\s+",
+            r"ابحث\\s+في\\s+الكتيبات?\\s+(?:عن|حول)\\s+",
+            r"ابحث\\s+في\\s+الدليل\\s+(?:عن|حول)\\s+",
+            r"ابحث\\s+بالكتيب\\s+(?:عن|حول)\\s+",
+            r"(?:اسأل|اسال)\\s+(?:في\\s+)?الكتيبات?\\s+(?:عن|حول)\\s+",
+            r"(?:search|find|ask)\\s+(?:in\\s+)?manuals?\\s+(?:for|about)\\s+",
         )
         query = message
         for pattern in patterns:
@@ -725,45 +725,70 @@ class ChatService:
                 break
         query = query.strip(" ؟?،,:;")
         if len(query) < 2:
-            return self._system_reply(
-                "اكتب موضوع السؤال بعد الأمر، مثل: «ابحث في الكتيبات عن مواصفات CPU 1214C».",
-                session,
-            )
+            return self._system_reply("اكتب السؤال الفني الذي تريد البحث عنه.", session)
 
         library = get_manual_library()
         if not library.documents:
             return ChatResponse(
                 message_ar=(
-                    "لا توجد كتيبات معتمدة مفهرسة حالياً. لم أختلق إجابة صيانة. "
-                    "يلزم إتاحة دليل OEM مطابق للمعدة."
+                    "NOT FOUND — لا توجد مقاطع كتيبات مفهرسة متاحة لهذا الطلب. "
+                    "يلزم دليل OEM مطابق للمكوّن والمعدة."
                 ),
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 abstained=True,
-                abstention_reason_ar="دليل OEM غير موجود في فهرس البحث.",
+                abstention_reason_ar="لم توجد وثائق مفهرسة متاحة.",
             )
 
+        record = self._record(session) if session is not None else None
+        component_terms = None
+        if record is not None:
+            component_terms = [
+                record.part_number,
+                record.english_name,
+                record.arabic_name,
+                *(part.name_en for part in record.related_parts),
+                *(part.name_ar for part in record.related_parts),
+            ]
         equipment_model = session.equipment_model if session is not None else None
-        hits = library.search(query, equipment_model=equipment_model, limit=5)
+        hits = library.search(
+            query,
+            equipment_model=equipment_model,
+            limit=6,
+            component_terms=component_terms,
+        )
         if not hits:
             return ChatResponse(
                 message_ar=(
-                    "لم أجد دليلاً معتمداً مطابقاً للمعدة أو مقاطع كافية للإجابة. "
-                    "لن أستخدم معرفة عامة أو أخمّن خطوات الصيانة. تحقق من موديل المعدة "
-                    "أو أرفق الدليل المعتمد للمراجعة."
+                    "NOT FOUND — لم يُعثر على معلومة مرتبطة بهذا المكوّن والسؤال في المقاطع المتاحة. "
+                    "لم أستخدم إجراءً من مكوّن مشابه أو من دليل غير مطابق."
                 ),
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 abstained=True,
-                abstention_reason_ar="لم يعثر البحث على أدلة مناسبة في الدليل المطابق.",
+                abstention_reason_ar="لا توجد مقاطع مرتبطة بالمكوّن ونطاق السؤال.",
             )
 
-        # Operationally sensitive queries remain retrieval-only. The RAG model
-        # may explain descriptive facts, but it never turns these excerpts into
-        # executable torque, isolation, wiring, or maintenance instructions.
-        if self.chat is None or self._is_restricted_manual_rag_query(query) or self._is_maintenance_query(query):
+        categories = self._question_categories(query)
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
+        verified_hits = [hit for hit in hits if hit.verification_status == "VERIFIED"]
+        if categories.intersection(procedure_categories) and not verified_hits:
+            return ChatResponse(
+                message_ar=(
+                    "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
+                    "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
+                    + self._manual_source_lines(hits)
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
+            )
+
+        if self.chat is None:
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
@@ -775,14 +800,13 @@ class ChatService:
                 manual_context=manual_context,
             )
         except Exception:
-            logger.exception("Manual RAG generation failed")
+            logger.exception("Question-scoped manual RAG generation failed")
             return self._manual_snippets_reply(session, query, hits)
 
         safe_text = sanitize_user_facing_text(reply.text)
         if safe_text:
-            # Only permit citations for source IDs actually present in this response.
             safe_text = re.sub(
-                r"\[S(\d+)\]",
+                r"\\[S(\\d+)\\]",
                 lambda match: match.group(0)
                 if 1 <= int(match.group(1)) <= len(hits)
                 else "",
@@ -800,16 +824,21 @@ class ChatService:
             return self._manual_snippets_reply(session, query, hits)
 
         sources = self._manual_source_lines(hits)
+        unverified = any(hit.verification_status != "VERIFIED" for hit in hits)
+        suffix = (
+            "\\n\\nتنبيه: بعض الأدلة المسترجعة غير متحقق منها؛ لا تستخدمها وحدها لتنفيذ صيانة."
+            if unverified else ""
+        )
         return ChatResponse(
-            message_ar=(
-                f"{safe_text}\n\nالمراجع المسترجعة:\n{sources}\n\n"
-                "هذه إجابة بحثية مرتبطة بنص الكتيب وليست اعتماداً فنياً للتنفيذ. "
-                "طابق رقم الطراز ولوحة البيانات ومراجعة الدليل، واطلب مراجعة مختص قبل "
-                "أي عمل ميداني. لا تعتمد على الإجابة وحدها لقيم العزم أو إجراءات العزل."
-            ),
+            message_ar=f"{safe_text}\\n\\nالمراجع:\\n{sources}{suffix}",
             source="general",
             session=self._safe_session(session),
-            quick_replies=["اسأل عن قسم آخر في الكتيب", "ما الكتيبات المفهرسة؟"],
+            quick_replies=self._base_quick_replies(session),
+            abstained=unverified,
+            abstention_reason_ar=(
+                "توجد أدلة غير متحقق منها؛ تم عرضها بحالتها دون اعتمادها."
+                if unverified else None
+            ),
         )
 
     def _manual_answer_numbers_are_grounded(self, answer: str, query: str, hits) -> bool:
