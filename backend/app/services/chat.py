@@ -727,10 +727,14 @@ class ChatService:
                 record.part_number,
                 record.english_name,
                 record.arabic_name,
-                *(part.name_en for part in record.related_parts),
-                *(part.name_ar for part in record.related_parts),
             ]
-        equipment_model = session.equipment_model if session is not None else None
+        # Compatibility must inspect other equipment applications too, but every
+        # candidate manual still has to mention this exact component identifier.
+        equipment_model = (
+            None
+            if "compatibility" in categories
+            else (session.equipment_model if session is not None else None)
+        )
         retrieval_query = self._expand_question_query(query, categories)
         hits = library.search(
             retrieval_query,
