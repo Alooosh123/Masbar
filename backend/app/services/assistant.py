@@ -268,7 +268,7 @@ class AssistantService:
         if session.part_confirmed:
             return self._build_response(
                 session,
-                message="تم تأكيد القطعة مسبقًا. تابع مراجعة تحذيرات السلامة المعتمدة.",
+                message="تم تأكيد هوية المكوّن مسبقًا. ما الذي تريد معرفته عنه؟ سأبحث حسب سؤالك فقط.",
             )
 
         session.part_confirmed = True
