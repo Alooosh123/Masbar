@@ -11,6 +11,9 @@ class VisionResult:
     label: str | None = None
     provider: str = "mock"
     error: str | None = None
+    observed_part_number: str | None = None
+    manufacturer: str | None = None
+    visible_markings: tuple[str, ...] = ()
 
 
 def clamp_box(box: list[float] | tuple[float, ...] | None) -> tuple[float, float, float, float] | None:

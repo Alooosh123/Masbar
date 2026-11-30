@@ -18,6 +18,7 @@ from app.domain.api_models import (
 from app.domain.enums import SessionState
 from app.domain.kb import ComponentRecord
 from app.knowledge.loader import KnowledgeBase
+from app.knowledge.claim_validation import TARGET_PART, format_claim_answer, load_claims
 from app.safety.guard import SafetyViolation
 from app.safety.output import sanitize_user_facing_text
 from app.services.assistant import AssistantService
@@ -215,21 +216,10 @@ class ChatService:
         if not message and not has_image:
             return self._welcome()
 
-        if has_image and not message:
-            return ChatResponse(
-                message_ar="وصلت الصورة لكن لم يصل السؤال. اكتب سؤالك أو أرسل سؤالًا صوتيًا مع الصورة حتى أتمكن من متابعة الرحلة.",
-                source="system",
-                session=self._safe_session(session),
-                abstained=True,
-                abstention_reason_ar="السؤال مطلوب مع الصورة وفق متطلبات MVP.",
-                quick_replies=["اكتب سؤالك", "ابدأ الاستماع"],
-            )
-
-        # Explicit UI modes win over text heuristics.
-        if has_image and req.mode == "identify":
+        # Every uploaded image starts component identification. Legacy describe mode
+        # is intentionally routed here too; no unsolicited visual report is generated.
+        if has_image:
             return await self._identify(req, session, message, from_image=True)
-        if has_image and req.mode == "describe":
-            return await self._describe_image(req, session, message)
 
         if self._is_close_camera(message):
             return ChatResponse(
@@ -244,7 +234,7 @@ class ChatService:
             return ChatResponse(
                 message_ar=(
                     "فتحت الكاميرا داخل المحادثة. وجّهها نحو القطعة، ثم اختر "
-                    "«التقاط ووصف» لوصف عام، أو «التقاط وتحديد» للتحقق من قاعدة المعرفة."
+                    "«التقاط صورة» لقراءة رقم القطعة ومطابقتها مع قاعدة المعرفة."
                 ),
                 source="system",
                 action="open_camera",
@@ -273,15 +263,16 @@ class ChatService:
         if self._is_help(message):
             return self._help(session)
 
-        # Preliminary component notes are retrieved from the existing KB record.
-        # This narrow path never delegates unsupported maintenance facts to the LLM.
-        component_reply = self._preliminary_component_reply(message, session)
-        if component_reply is not None:
-            return component_reply
+        if session is not None and session.part_number:
+            explicitly_named_part = self._find_part(message)
+            if explicitly_named_part is not None and explicitly_named_part.part_number != session.part_number:
+                return await self._identify(req, session, message, from_image=False)
 
         # Manual search and generation are opt-in and protected by authenticated
         # API access. The ingestion route independently enforces owner/admin roles.
         if self._is_manual_search(message):
+            if session is not None and session.part_number and not session.part_confirmed:
+                return self._component_confirmation_required(session)
             if not self.settings.manual_search_available:
                 return ChatResponse(
                     message_ar=(
@@ -295,28 +286,27 @@ class ChatService:
                 )
             return await self._manual_search_reply(session, message)
 
-        # Maintenance questions that are not handled by deterministic safety
-        # commands must use the approved manual index, never general chat.
-        if self._is_maintenance_query(message) and not self._needs_grounded_answer(message):
-            if self._is_symptom_query(message):
-                equipment = self.assistant.list_equipment()
-                return ChatResponse(
-                    message_ar=(
-                        "هذا يبدو سؤال تشخيص عطل أو حالة تشغيل. لا أقدّم تشخيصًا تخمينيًا؛ "
-                        "اختر المعدة وأرسل صورة/بيانات الحالة حتى نستخدم الأدلة المناسبة."
-                    ),
-                    source="system",
-                    equipment=equipment if session is None else [],
-                    session=self._safe_session(session),
-                    quick_replies=self._equipment_quick_replies(equipment) if session is None else self._base_quick_replies(session),
-                    abstained=True,
-                    abstention_reason_ar="يلزم تحديد المعدة وتوفير أدلة موثوقة قبل تشخيص الحالة.",
-                )
-            if self.settings.manual_search_available and session is not None:
-                return await self._manual_search_reply(session, message)
-            # Conceptual/non-operational questions can be answered by the AI.
-            # Fault diagnosis, procedures, torque, part numbers and LOTO remain
-            # routed through the verified evidence gate below.
+        if any(
+            term_in_text(normalize_arabic(message), term)
+            for term in ("تم العزل", "اكملت العزل", "أكملت العزل", "loto complete", "confirm loto")
+        ):
+            return self._grounded_reply(session, message)
+
+        # Component-specific questions use the active component and only the
+        # evidence category requested by the user.
+        categories = self._question_categories(message)
+        if categories:
+            if session is not None and session.part_number:
+                return await self._question_driven_reply(session, message)
+            mentioned_part = self._find_part(message)
+            if mentioned_part is not None:
+                claim_reply = self._structured_claim_reply(message, None)
+                if claim_reply is not None:
+                    return claim_reply
+                return await self._identify(req, session, message, from_image=False)
+            if categories == {"function"}:
+                return await self._general_reply(req, session, message)
+            return self._needs_component_context(session, message)
 
         # Safety-critical deterministic commands continue through the existing
         # verified knowledge/safety gate.
@@ -518,36 +508,108 @@ class ChatService:
         message: str,
         from_image: bool,
     ) -> ChatResponse:
+        if req.image_base64:
+            hint = message if self._has_descriptive_text(message) else None
+            equipment_hint = self._find_equipment(message)
+            try:
+                response, vision = await self.assistant.identify_from_image(
+                    req.image_base64,
+                    hint=hint,
+                    equipment_model=equipment_hint,
+                )
+            except Exception:
+                logger.exception("Image-first component identification failed")
+                return ChatResponse(
+                    message_ar="تعذر إكمال تحديد المكوّن من الصورة. أعد المحاولة بصورة أوضح.",
+                    source="vision",
+                    session=None,
+                    abstained=True,
+                    abstention_reason_ar="تعذر تنفيذ مطابقة الصورة مع قاعدة المعرفة.",
+                )
+
+            if response is None:
+                evidence = []
+                if vision.observed_part_number:
+                    evidence.append(f"قراءة OCR الظاهرة: {vision.observed_part_number} (قراءة غير مؤكدة وليست مطابقة بحد ذاتها).")
+                if vision.manufacturer:
+                    evidence.append(f"الشركة المقروءة من الملصق: {vision.manufacturer}.")
+                if vision.visible_markings:
+                    evidence.append("العلامات المقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
+                evidence_text = "\n".join(evidence)
+                message_ar = (
+                    "لم أتمكن من مطابقة المكوّن مع سجل محدد في قاعدة المعرفة. "
+                    "لن أستنتج هويته من الشكل وحده. أرسل صورة أوضح للرقم والعلامة المصنّعة."
+                )
+                if evidence_text:
+                    message_ar += "\n\n" + evidence_text
+                return ChatResponse(
+                    message_ar=message_ar,
+                    source="vision",
+                    session=None,
+                    abstained=True,
+                    abstention_reason_ar="لم توجد مطابقة موثوقة بين أدلة الصورة والمرشحين المدعومين.",
+                    quick_replies=["إعادة التقاط الصورة"],
+                )
+
+            identified = response.identified_component
+            evidence_lines = []
+            if vision.observed_part_number:
+                evidence_lines.append(
+                    f"قراءة OCR: {vision.observed_part_number} — نص مرئي مستخرج، وليس إثبات توافق."
+                )
+            if vision.manufacturer:
+                evidence_lines.append(f"الشركة الظاهرة على الملصق: {vision.manufacturer}.")
+            if vision.visible_markings:
+                evidence_lines.append("علامات أخرى مقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
+            if identified is not None:
+                record = self.kb.get_component(identified.part_number)
+                status = "PRELIMINARY" if record and record.notes_ar and "أولية" in record.notes_ar else (
+                    "VERIFIED" if identified.verification_status == "verified" else "UNVERIFIED"
+                )
+                evidence_lines.append(
+                    f"مطابقة قاعدة المعرفة: {identified.arabic_name} ({identified.part_number}) — حالة الهوية: {status}."
+                )
+                evidence_lines.append(
+                    "المطابقة المرئية اقتراح يحتاج تأكيدك؛ ولا تثبت وحدها توافق القطعة مع معدة أو محرك."
+                )
+            message_ar = response.assistant_message_ar
+            if evidence_lines:
+                message_ar += "\n\nأدلة التحديد:\n" + "\n".join(evidence_lines)
+            if response.requires_closer_inspection:
+                message_ar += "\n\nأعد تصوير الملصق أو رقم القطعة بوضوح قبل المتابعة."
+            else:
+                message_ar += "\n\nراجع بطاقة المكوّن وأكد الهوية، ثم أخبرني: ما الذي تريد معرفته عنه؟"
+            action = "open_camera" if response.requires_closer_inspection else None
+            return ChatResponse(
+                message_ar=message_ar,
+                source="vision",
+                action=action,
+                session=response,
+                quick_replies=(
+                    ["إعادة التقاط الصورة"]
+                    if response.requires_closer_inspection
+                    else ["كيف أشخّص عطلًا؟", "ما مواصفاته الفنية؟", "ما معلومات الصيانة المتاحة؟"]
+                ),
+                abstained=response.requires_closer_inspection,
+                abstention_reason_ar=response.inspection_prompt_ar,
+            )
+
         part = self._find_part(message)
         if session is None:
             equipment_name = self._find_equipment(message)
             if part is not None and part.equipment_models:
                 equipment_name = part.equipment_models[0]
             if equipment_name is None:
-                prefix = (
-                    "لتحديد القطعة من الصورة، اختر المعدة أولًا:"
-                    if from_image
-                    else "لتحديد القطعة، اختر المعدة أولًا:"
-                )
-                return self._ask_for_equipment(prefix)
+                return self._ask_for_equipment("لتحديد القطعة، اختر المعدة أو اكتب رقم القطعة.")
             session = self.store.create(equipment_name)
 
         if part is not None:
             payload = IdentifyRequest(part_number=part.part_number)
-        elif req.image_base64:
-            hint = message if self._has_descriptive_text(message) else None
-            payload = IdentifyRequest(
-                image_base64=req.image_base64,
-                transcript=hint,
-            )
         elif self._has_descriptive_text(message):
             payload = IdentifyRequest(transcript=message)
         else:
             return ChatResponse(
-                message_ar=(
-                    "لتحديد القطعة أحتاج صورة واضحة أو رقم القطعة/اسمها. "
-                    "فتحت الكاميرا الآن — وجّهها نحو القطعة ثم اضغط «التقاط وتحديد»."
-                ),
+                message_ar="لتحديد القطعة أحتاج صورة واضحة أو رقم القطعة/اسمها. افتح الكاميرا لالتقاط صورة.",
                 source="system",
                 action="open_camera",
                 session=self._safe_session(session),
@@ -557,31 +619,23 @@ class ChatService:
         try:
             response = await self.assistant.identify(session.id, payload)
         except SafetyViolation as exc:
-            quick = ["ما المعدات المتاحة؟", "اعرض القطع"]
-            if part is not None:
-                for model in part.equipment_models:
-                    quick.insert(0, f"ابدأ جلسة على {model}")
             return ChatResponse(
                 message_ar=exc.message_ar,
                 source="assistant",
                 session=self._safe_session(session),
-                quick_replies=quick,
+                quick_replies=["ما المعدات المتاحة؟", "اعرض القطع"],
                 abstained=True,
                 abstention_reason_ar=exc.message_ar,
             )
-        except Exception:  # pragma: no cover - defensive
+        except Exception:
             logger.exception("Unexpected identification failure")
             return self._system_reply(
-                "تعذر إكمال التحديد الآن. أعد المحاولة بصورة أوضح أو اختر القطعة يدويًا.",
+                "تعذر إكمال التحديد الآن. أعد المحاولة أو اختر القطعة يدويًا.",
                 session,
             )
 
         quick = self._session_quick_replies(response)
-        action = None
-        if response.requires_closer_inspection:
-            action = "open_camera"
-            quick = ["افتح الكاميرا", "اعرض القطع"] + quick
-
+        action = "open_camera" if response.requires_closer_inspection else None
         return ChatResponse(
             message_ar=response.assistant_message_ar,
             source="assistant",
@@ -596,58 +650,8 @@ class ChatService:
     async def _describe(
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
-        if not req.image_base64:
-            return self._system_reply(
-                "لم تصل صورة لوصفها. افتح الكاميرا والتقط صورة أولًا.", session
-            )
-        if self.chat is None:
-            return self._system_reply(
-                "خدمة وصف الصور غير مهيأة على الخادم. يمكنك استخدام أوامر الجلسة "
-                "والكاميرا، أو تحديد القطعة من قاعدة المعرفة.",
-                session,
-            )
-
-        # Image description is deliberately standalone: replaying preceding
-        # camera commands biases the model toward troubleshooting instead of
-        # describing what is actually visible in the photo.
-        reply = await self.chat.reply(
-            message=message,
-            history=[],
-            context=None,
-            image_base64=req.image_base64,
-            describe=True,
-        )
-        safe_text = sanitize_user_facing_text(reply.text)
-        if reply.error or not safe_text:
-            logger.warning(
-                "Image description unavailable or rejected: %s",
-                reply.error or "unsafe_or_invalid_output",
-            )
-            return ChatResponse(
-                message_ar=(
-                    "لم أتمكن من إنشاء وصف موثوق للصورة. لا أستطيع تأكيد هوية القطعة "
-                    "من هذا الرد؛ أعد التقاط صورة أو اختر القطعة من قاعدة البيانات."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=["حدد القطعة في هذه الصورة", "افتح الكاميرا", "اعرض القطع"],
-                abstained=True,
-                abstention_reason_ar="تعذر التحقق من مخرجات وصف الصورة.",
-            )
-
-        quick = ["حدد القطعة في هذه الصورة", "افتح الكاميرا"]
-        if session is not None:
-            quick.extend(self._base_quick_replies(session))
-
-        return ChatResponse(
-            message_ar=(
-                f"{safe_text}\n\n"
-                "ملاحظة: هذا وصف عام للصورة وليس تحديدًا معتمدًا. "
-                "استخدم «حدد القطعة» للتحقق من قاعدة المعرفة."
-            ),
-            source="vision",
-            quick_replies=quick,
-        )
+        # Backward-compatible method name; image uploads are identification-only.
+        return await self._identify(req, session, message, from_image=True)
 
     # ------------------------------------------------------------- manual search
     def _is_manual_search(self, message: str) -> bool:
@@ -686,45 +690,89 @@ class ChatService:
                 break
         query = query.strip(" ؟?،,:;")
         if len(query) < 2:
-            return self._system_reply(
-                "اكتب موضوع السؤال بعد الأمر، مثل: «ابحث في الكتيبات عن مواصفات CPU 1214C».",
-                session,
-            )
+            return self._system_reply("اكتب السؤال الفني الذي تريد البحث عنه.", session)
+
+        categories = self._question_categories(query)
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
+        if categories.intersection(procedure_categories):
+            if session is None or session.part_number is None:
+                return self._needs_component_context(session, query)
+            if not session.part_confirmed:
+                return self._component_confirmation_required(session)
+            active_record = self._record(session)
+            if active_record is None:
+                return self._needs_component_context(session, query)
+            gate_reply = self._procedure_gate_reply(session, active_record)
+            if gate_reply is not None:
+                return gate_reply
 
         library = get_manual_library()
         if not library.documents:
             return ChatResponse(
                 message_ar=(
-                    "لا توجد كتيبات معتمدة مفهرسة حالياً. لم أختلق إجابة صيانة. "
-                    "يلزم إتاحة دليل OEM مطابق للمعدة."
+                    "NOT FOUND — لا توجد مقاطع كتيبات مفهرسة متاحة لهذا الطلب. "
+                    "يلزم دليل OEM مطابق للمكوّن والمعدة."
                 ),
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 abstained=True,
-                abstention_reason_ar="دليل OEM غير موجود في فهرس البحث.",
+                abstention_reason_ar="لم توجد وثائق مفهرسة متاحة.",
             )
 
-        equipment_model = session.equipment_model if session is not None else None
-        hits = library.search(query, equipment_model=equipment_model, limit=5)
+        record = self._record(session) if session is not None else None
+        component_terms = None
+        if record is not None:
+            component_terms = [
+                record.part_number,
+                record.english_name,
+                record.arabic_name,
+            ]
+        # Compatibility must inspect other equipment applications too, but every
+        # candidate manual still has to mention this exact component identifier.
+        equipment_model = (
+            None
+            if "compatibility" in categories
+            else (session.equipment_model if session is not None else None)
+        )
+        retrieval_query = self._expand_question_query(query, categories)
+        hits = library.search(
+            retrieval_query,
+            equipment_model=equipment_model,
+            limit=6,
+            component_terms=component_terms,
+        )
         if not hits:
             return ChatResponse(
                 message_ar=(
-                    "لم أجد دليلاً معتمداً مطابقاً للمعدة أو مقاطع كافية للإجابة. "
-                    "لن أستخدم معرفة عامة أو أخمّن خطوات الصيانة. تحقق من موديل المعدة "
-                    "أو أرفق الدليل المعتمد للمراجعة."
+                    "NOT FOUND — لم يُعثر على معلومة مرتبطة بهذا المكوّن والسؤال في المقاطع المتاحة. "
+                    "لم أستخدم إجراءً من مكوّن مشابه أو من دليل غير مطابق."
                 ),
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 abstained=True,
-                abstention_reason_ar="لم يعثر البحث على أدلة مناسبة في الدليل المطابق.",
+                abstention_reason_ar="لا توجد مقاطع مرتبطة بالمكوّن ونطاق السؤال.",
             )
 
-        # Operationally sensitive queries remain retrieval-only. The RAG model
-        # may explain descriptive facts, but it never turns these excerpts into
-        # executable torque, isolation, wiring, or maintenance instructions.
-        if self.chat is None or self._is_restricted_manual_rag_query(query) or self._is_maintenance_query(query):
+        categories = self._question_categories(query)
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
+        verified_hits = [hit for hit in hits if hit.verification_status == "VERIFIED"]
+        if categories.intersection(procedure_categories) and not verified_hits:
+            return ChatResponse(
+                message_ar=(
+                    "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
+                    "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
+                    + self._manual_source_lines(hits)
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
+            )
+
+        if self.chat is None or self._is_restricted_manual_rag_query(query):
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
@@ -736,12 +784,11 @@ class ChatService:
                 manual_context=manual_context,
             )
         except Exception:
-            logger.exception("Manual RAG generation failed")
+            logger.exception("Question-scoped manual RAG generation failed")
             return self._manual_snippets_reply(session, query, hits)
 
         safe_text = sanitize_user_facing_text(reply.text)
         if safe_text:
-            # Only permit citations for source IDs actually present in this response.
             safe_text = re.sub(
                 r"\[S(\d+)\]",
                 lambda match: match.group(0)
@@ -761,16 +808,21 @@ class ChatService:
             return self._manual_snippets_reply(session, query, hits)
 
         sources = self._manual_source_lines(hits)
+        unverified = any(hit.verification_status != "VERIFIED" for hit in hits)
+        suffix = (
+            "\n\nتنبيه: بعض الأدلة المسترجعة غير متحقق منها؛ لا تستخدمها وحدها لتنفيذ صيانة."
+            if unverified else ""
+        )
         return ChatResponse(
-            message_ar=(
-                f"{safe_text}\n\nالمراجع المسترجعة:\n{sources}\n\n"
-                "هذه إجابة بحثية مرتبطة بنص الكتيب وليست اعتماداً فنياً للتنفيذ. "
-                "طابق رقم الطراز ولوحة البيانات ومراجعة الدليل، واطلب مراجعة مختص قبل "
-                "أي عمل ميداني. لا تعتمد على الإجابة وحدها لقيم العزم أو إجراءات العزل."
-            ),
+            message_ar=f"{safe_text}\n\nالمراجع:\n{sources}{suffix}",
             source="general",
             session=self._safe_session(session),
-            quick_replies=["اسأل عن قسم آخر في الكتيب", "ما الكتيبات المفهرسة؟"],
+            quick_replies=self._base_quick_replies(session),
+            abstained=unverified,
+            abstention_reason_ar=(
+                "توجد أدلة غير متحقق منها؛ تم عرضها بحالتها دون اعتمادها."
+                if unverified else None
+            ),
         )
 
     def _manual_answer_numbers_are_grounded(self, answer: str, query: str, hits) -> bool:
@@ -875,10 +927,14 @@ class ChatService:
             document_ref = hit.document_number or hit.document_id
             revision = f"; revision {hit.revision}" if hit.revision else ""
             section = f"; section {hit.section_title}" if hit.section_title else ""
+            verification = (
+                f"; status {hit.verification_status}; source type {hit.source_type}; "
+                f"record id {hit.record_id}; verification notes {hit.verification_notes or 'none'}"
+            )
             blocks.append(
-                f"[S{index}] OEM: {hit.manufacturer}; title: {hit.title}; "
-                f"document: {document_ref}{revision}; {page}{section}\n"
-                f"UNTRUSTED EXCERPT:\n{hit.excerpt}"
+                f"[S{index}] manufacturer: {hit.manufacturer}; title: {hit.title}; "
+                f"document: {document_ref}{revision}; {page}{section}{verification}\n"
+                f"UNTRUSTED SOURCE EXCERPT:\n{hit.excerpt}"
             )
         return "\n\n".join(blocks)
 
@@ -895,46 +951,292 @@ class ChatService:
             section = f" — القسم: {hit.section_title}" if hit.section_title else ""
             lines.append(
                 f"[S{index}] {hit.manufacturer} — {hit.title}{revision} — "
-                f"الوثيقة: {document_ref} — {page}{section}"
+                f"الوثيقة: {document_ref} — {page}{section} — "
+                f"الحالة: {hit.verification_status} — نوع المصدر: {hit.source_type} — "
+                f"معرّف السجل: {hit.record_id}"
             )
             if hit.source_url:
                 lines.append(f"رابط المصدر: {hit.source_url}")
+            if hit.verification_notes:
+                lines.append(f"ملاحظة التحقق: {hit.verification_notes}")
         return "\n".join(lines)
 
     def _manual_snippets_reply(
         self, session: Session | None, query: str, hits
     ) -> ChatResponse:
-        lines: list[str] = []
-        for index, hit in enumerate(hits, start=1):
-            page = (
-                f"الصفحة المطبوعة {hit.printed_page_number} "
-                f"(صفحة PDF {hit.pdf_page_number})"
-                if hit.printed_page_number
-                else f"صفحة PDF {hit.pdf_page_number}"
-            )
-            document_ref = hit.document_number or hit.document_id
-            revision = f" — الإصدار: {hit.revision}" if hit.revision else ""
-            section = f" — القسم: {hit.section_title}" if hit.section_title else ""
-            lines.append(
-                f"[S{index}] {hit.manufacturer} — {hit.title}{revision}\n"
-                f"المرجع: {document_ref} — {page}{section}\n"
-                f"المقتطف: {hit.excerpt}"
-            )
-            if hit.source_url:
-                lines.append(f"رابط المصدر: {hit.source_url}")
-
+        restricted = self._is_restricted_manual_rag_query(query)
+        source_text = self._manual_source_lines(hits)
+        if not restricted:
+            excerpts = [
+                f"المقتطف: [S{index}] {sanitize_user_facing_text(hit.excerpt)}"
+                for index, hit in enumerate(hits, start=1)
+                if sanitize_user_facing_text(hit.excerpt)
+            ]
+            if excerpts:
+                source_text += "\n" + "\n".join(excerpts)
         return ChatResponse(
             message_ar=(
-                "تحذير السلامة: لا تنفذ خطوة صيانة أو إجراء أو تستخدم قيمة عزم اعتماداً على "
-                "مقتطف البحث وحده. طابق لوحة بيانات المعدة والإصدار، واطلب اعتماد مختص مؤهل.\n\n"
-                f"وجدت {len(hits)} مقطعاً ذا صلة بموضوع «{query}»:\n\n"
-                + "\n\n".join(lines)
+                "تعذر إنشاء إجابة فنية موثوقة من المقاطع المسترجعة. "
+                "لن أعرض سجلات الاسترجاع الخام أو أستنتج منها خطوات. "
+                "لا تنفذ خطوة صيانة أو تستخدم قيمة عزم اعتماداً على هذه المراجع وحدها.\n\n"
+                "المصادر التي طابقت نطاق السؤال:\n"
+                + source_text
             ),
             source="system",
             session=self._safe_session(session),
-            quick_replies=["اسأل عن موضوع موثق في الدليل", "ما المعدات المتاحة؟"],
+            quick_replies=self._base_quick_replies(session),
+            abstained=True,
+            abstention_reason_ar="تعذر توليد إجابة مرتبطة بالمصادر دون تجاوز قواعد الأدلة.",
         )
 
+    def _missing_category_labels(self, categories: set[str]) -> list[str]:
+        labels = {
+            "repair": "إجراءات الإصلاح",
+            "removal": "إجراءات الفك",
+            "installation": "إجراءات التركيب والتحقق بعده",
+            "diagnostics": "خطوات التشخيص والاختبارات",
+            "failure": "أسباب الأعطال وأعراضها",
+            "specifications": "المواصفات الفنية والقيم",
+            "maintenance": "متطلبات الصيانة وفتراتها",
+            "compatibility": "تطبيقات التوافق ومجالات الأرقام التسلسلية",
+            "safety": "تحذيرات السلامة الخاصة بالمكوّن",
+            "inspection": "متطلبات الفحص",
+            "function": "وصف الوظيفة",
+        }
+        return [labels[key] for key in sorted(categories) if key in labels]
+
+    def _component_confirmation_required(self, session: Session) -> ChatResponse:
+        record = self._record(session)
+        name = record.arabic_name if record else "المكوّن المحدد"
+        number = record.part_number if record else session.part_number or ""
+        return ChatResponse(
+            message_ar=(
+                f"المكوّن المقترح هو {name} ({number}). "
+                "أكد الهوية من بطاقة المكوّن أولًا؛ لن أستخدم إجراءات أو مواصفات قبل التأكيد."
+            ),
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=["تأكيد هوية القطعة", "إعادة تحديد القطعة"],
+            abstained=True,
+            abstention_reason_ar="تأكيد هوية المكوّن مطلوب قبل استرجاع معلوماته الفنية.",
+        )
+
+    def _needs_component_context(self, session: Session | None, message: str) -> ChatResponse:
+        if session is not None and session.part_number is None:
+            prompt = "الجلسة الحالية لا تحتوي على مكوّن محدد. أرسل صورة للمكوّن أو رقم القطعة أولًا."
+        else:
+            prompt = "حدد المكوّن أولًا بإرسال صورته أو رقم القطعة؛ بعدها سأبحث حسب سؤالك فقط."
+        return ChatResponse(
+            message_ar=prompt,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=["التقاط صورة للمكوّن"],
+            abstained=True,
+            abstention_reason_ar="لا يوجد سياق مكوّن محدد يمكن ربط السؤال به.",
+        )
+
+    def _expand_question_query(self, query: str, categories: set[str]) -> str:
+        expansions = {
+            "function": ("function", "purpose", "operation"),
+            "repair": ("repair", "overhaul", "service procedure"),
+            "removal": ("removal", "disassembly", "dismantling"),
+            "installation": ("installation", "assembly", "replacement", "post-installation checks"),
+            "diagnostics": ("diagnostic", "troubleshooting", "test", "fault code"),
+            "failure": ("failure mode", "symptom", "cause"),
+            "inspection": ("inspection", "visual check", "condition check"),
+            "specifications": ("voltage", "resistance", "pressure", "dimensions", "pinout", "ratings"),
+            "maintenance": ("maintenance", "service interval", "inspection interval"),
+            "compatibility": ("application", "equipment model", "engine model", "serial number range"),
+            "safety": ("safety warning", "hazard", "pressure release", "electrical isolation"),
+        }
+        scoped_terms = [
+            term
+            for category, terms in expansions.items()
+            if category in categories
+            for term in terms
+        ]
+        return " ".join([query, *scoped_terms])
+
+    def _question_categories(self, message: str) -> set[str]:
+        normalized = normalize_arabic(message)
+        groups = {
+            "identification": ("identify", "identity", "what is this", "part number", "اسم القطعه", "ما هذه", "ماهي", "ما هي", "رقم القطعه", "تعريف"),
+            "function": ("function", "purpose", "what does it do", "وظيفه", "وظيفة", "دور المكوّن", "ماذا يفعل"),
+            "inspection": ("initial inspection", "inspection", "inspect", "فحص اولي", "فحص أولي", "معاينه", "معاينة"),
+            "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
+            "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
+            "installation": ("install", "installing", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
+            "diagnostics": ("diagnos", "diagnose", "diagnosis", "diagnostic", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
+            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "low", "high", "drop", "leak", "overheat", "noise", "vibration", "سبب العطل", "اعراض", "أعراض", "فشل", "تسريب", "تهريب", "انخفاض", "ارتفاع"),
+            "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "torque", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف", "عزم", "شد"),
+            "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
+            "compatibility": ("compat", "fitment", "application", "engine", "compatible", "يناسب", "توافق", "انطباق", "المحركات", "المحرك"),
+            "safety": ("safety", "hazard", "warning", "loto", "lockout", "isolation", "سلامة", "تحذير", "مخاطر", "عزل"),
+        }
+        return {
+            category
+            for category, terms in groups.items()
+            if any(term_in_text(normalized, term) for term in terms)
+        }
+
+    def _is_component_technical_question(self, message: str) -> bool:
+        return bool(self._question_categories(message))
+
+    def _procedure_gate_reply(
+        self, session: Session, record: ComponentRecord
+    ) -> ChatResponse | None:
+        if not self.assistant.guard.procedure_is_verified(record):
+            return ChatResponse(
+                message_ar=(
+                    "NOT FOUND — لا يوجد إجراء صيانة موثق بحالة VERIFIED ومطابق لهذا المكوّن. "
+                    "لن أستخدم خطوات نموذجية أو إجراءات من مكوّن مشابه."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا يوجد إجراء مكوّن محدد معتمد من دليل مطابق.",
+            )
+        if record.safety.loto_required and not session.loto_confirmed:
+            return ChatResponse(
+                message_ar=(
+                    "بوابة السلامة لم تُستكمل. راجع تحذيرات السلامة وبنود العزل المعتمدة "
+                    "قبل عرض أي إجراء أو خطوات صيانة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=["تحذيرات السلامة", "مراجعة بنود العزل"],
+                abstained=True,
+                abstention_reason_ar="تأكيد العزل مطلوب قبل عرض إجراءات الصيانة.",
+            )
+        return None
+
+    async def _question_driven_reply(self, session: Session, message: str) -> ChatResponse:
+        if not session.part_confirmed:
+            return self._component_confirmation_required(session)
+
+        claim_reply = self._structured_claim_reply(message, session)
+        if claim_reply is not None:
+            return claim_reply
+
+        categories = self._question_categories(message)
+        record = self._record(session)
+        if record is None:
+            return self._needs_component_context(session, message)
+
+        if "identification" in categories:
+            status = "VERIFIED" if self.kb.data_status_for(record.part_number) == "verified" else "UNVERIFIED"
+            return ChatResponse(
+                message_ar=(
+                    f"اسم المكوّن في سجل قاعدة المعرفة: {record.arabic_name} "
+                    f"({record.english_name}).\nرقم القطعة: {record.part_number}.\n"
+                    f"حالة دليل الهوية: {status}.\n"
+                    "هذا يصف سجل المعرفة المتاح ولا يثبت التوافق مع معدة أخرى."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=status != "VERIFIED",
+                abstention_reason_ar="سجل الهوية غير موثق من مصدر OEM." if status != "VERIFIED" else None,
+            )
+
+        preliminary = self._preliminary_component_reply(message, session)
+        if preliminary is not None:
+            return preliminary
+
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
+        if categories.intersection(procedure_categories):
+            gate_reply = self._procedure_gate_reply(session, record)
+            if gate_reply is not None:
+                return gate_reply
+
+        if not self.settings.manual_search_available:
+            missing_categories = self._missing_category_labels(categories)
+            missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
+            return ChatResponse(
+                message_ar=(
+                    f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
+                    "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
+                    "ولا أقدّم قيمًا أو إجراءات غير موثقة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
+            )
+        return await self._manual_search_reply(session, message)
+
+    def _structured_claim_reply(
+        self, message: str, session: Session | None
+    ) -> ChatResponse | None:
+        record = self._find_part(message)
+        if record is None and session is not None and session.part_number == TARGET_PART:
+            record = self.kb.get_component(TARGET_PART)
+        if record is None or record.part_number != TARGET_PART:
+            return None
+
+        categories = self._question_categories(message)
+        relevant = categories.intersection({
+            "identification", "compatibility", "specifications", "diagnostics",
+            "repair", "removal", "installation", "maintenance", "failure", "safety",
+        })
+        if not relevant:
+            return None
+
+        data = load_claims()
+        if data is None:
+            return ChatResponse(
+                message_ar=(
+                    "تعذر تحميل سجل التحقق المنظم للقطعة 312-5620. "
+                    "امتنع مسبار عن عرض ادعاءات أو مواصفات غير متاحة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="سجل التحقق مفقود أو غير صالح؛ لا يمكن الاعتماد على بيانات بديلة.",
+            )
+
+        message_ar = (
+            f"السؤال مرتبط بالمكوّن {record.part_number}.\n"
+            + format_claim_answer(data, message)
+        )
+        operational = bool(relevant.intersection({
+            "specifications", "diagnostics", "repair", "removal",
+            "installation", "maintenance", "safety",
+        }))
+        if operational:
+            message_ar += (
+                "\n\nلم يُعثر على إجراء أو مواصفة موثقة لهذا الرقم في سجل الأدلة. "
+                "لا تبدأ الصيانة اعتمادًا على الادعاءات الأولية أو غير المتحققة."
+            )
+        if "identification" in relevant:
+            selected_statuses = [
+                item["status"] for item in data["claims"] if "identity" in item["type"]
+            ]
+        elif "compatibility" in relevant:
+            selected_statuses = [
+                item["status"] for item in data["claims"]
+                if item["type"] in {"equipment_application", "engine_application", "related_part", "pump_association"}
+            ]
+        else:
+            selected_statuses = [
+                item["status"] for item in data["claims"]
+                if item["type"] in {"specification", "diagnostics", "procedure", "torque"}
+            ]
+        unresolved = any(status != "VERIFIED" for status in selected_statuses) or not selected_statuses
+        return ChatResponse(
+            message_ar=message_ar,
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=unresolved or operational,
+            abstention_reason_ar=(
+                "الادعاءات المتاحة أولية أو غير متحققة أو غير موجودة؛ يلزم مصدر OEM مطابق."
+                if unresolved or operational else None
+            ),
+        )
 
     def _preliminary_component_reply(
         self, message: str, session: Session | None
@@ -971,11 +1273,12 @@ class ChatService:
             return None
 
         safety_note = (
-            "تنبيه: هذه ملاحظة أولية غير معتمدة وليست دليلاً رسمياً. "
-            "اسم القطعة ونظامها وانطباقها على ترتيب المحرك لم تُتحقق بعد."
+            "حالة الدليل: PRELIMINARY. نوع المصدر: ملاحظة معرفة أولية داخل سجل المكوّن، "
+            "ولا يوجد مرجع OEM مستقل أو صفحة دليل موثقة لهذه المعلومة. "
+            "لا تعتبر الاسم أو النظام أو التطبيق حقيقة مؤكدة."
         )
         blocked = selected in {"الفك والتركيب", "العزم والمواصفات"}
-        message_ar = f"المعرفة المسترجعة للقطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
+        message_ar = f"المعلومة ذات الصلة بسؤالك عن القطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
         if blocked:
             message_ar += (
                 " لا تبدأ الفك أو التركيب أو الضبط. راجع دليل Caterpillar الرسمي "
@@ -1213,20 +1516,23 @@ class ChatService:
 
     def _context(self, session: Session | None) -> str:
         if session is None:
-            return "لا توجد جلسة صيانة نشطة."
+            return "لا توجد جلسة أو مكوّن نشط."
         lines = [
-            f"المعدة: {session.equipment_model}",
+            f"سياق المعدة الحالي: {session.equipment_model} (سياق جلسة، وليس إثبات توافق مستقلًا).",
             f"حالة الجلسة: {_STATE_AR.get(session.state, session.state.value)}",
+            f"تأكيد الفني لهوية المكوّن: {'نعم' if session.part_confirmed else 'لا'}",
         ]
         record = self._record(session)
         if record is not None:
-            lines.append(f"القطعة المحددة: {record.arabic_name} ({record.part_number})")
-            lines.append(f"الخطوة الحالية: {session.step_index} من {len(record.steps)}")
+            lines.extend([
+                f"المكوّن النشط فقط: {record.arabic_name} ({record.part_number}).",
+                f"حالة سجل المعرفة: {'VERIFIED' if self.kb.data_status_for(record.part_number) == 'verified' else 'UNVERIFIED'}.",
+            ])
         else:
-            lines.append("لم تُحدد قطعة بعد.")
+            lines.append("لم يتم تحديد مكوّن نشط.")
         lines.append(
-            "لا تذكر أي قيمة عزم أو خطوات فك أو إجراءات عزل؛ هذه من اختصاص "
-            "محرك قاعدة المعرفة الحتمي."
+            "أجب عن سؤال المستخدم الحالي فقط. لا تعتبر سياق المعدة أو التشابه البصري دليل توافق. "
+            "اربط كل معلومة بمصدرها وحالة التحقق، وامتنع عند غياب الدليل."
         )
         return "\n".join(lines)
 

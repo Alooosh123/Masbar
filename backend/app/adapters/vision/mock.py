@@ -21,10 +21,10 @@ class MockVisionAdapter:
     async def identify(
         self,
         image_base64: str | None,
-        equipment_model: str,
+        equipment_model: str | None,
         hint: str | None = None,
     ) -> VisionResult:
-        components = self.kb.components_for(equipment_model)
+        components = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
         if not components:
             return VisionResult(
                 part_number=None,

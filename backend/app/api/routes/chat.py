@@ -160,9 +160,7 @@ async def _handle_chat(req: ChatRequest, request: Request) -> ChatResponse:
     )
     response = await get_chat_service().handle(request_with_history)
 
-    stored_user_text = message or (
-        "أرسل صورة لطلب تحديد قطعة." if req.mode == "identify" else "أرسل صورة للمحادثة."
-    )
+    stored_user_text = message or "أرسل صورة لطلب تحديد مكوّن."
     store.append_message(
         user.id,
         conversation_id,

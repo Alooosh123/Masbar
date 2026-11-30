@@ -8,13 +8,16 @@ import httpx
 from app.adapters.vision.base import VisionResult, clamp_box
 from app.knowledge.loader import KnowledgeBase
 
-SYSTEM_PROMPT = """أنت محدد قطع غيار صناعي. مهمتك اختيار القطعة المطابقة من قائمة مرشحين فقط.
+SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية. حلّل الصورة فقط لتحديد المكوّن وقراءة علامات تعريفه.
 قواعد صارمة:
-1. لا تخترع أي رقم قطعة غير موجود في القائمة.
-2. إذا لم تكن القطعة واضحة أو لم تجد مطابقة، أعد part_number كسلسلة فارغة وconfidence = 0.
-3. أعد كائن JSON واحدًا فقط يطابق المخطط، ولا تعد المخطط نفسه.
-4. bounding_box إحداثيات نسبية من 0 إلى 1 بالشكل [x1, y1, x2, y2]، أو [] عند عدم اليقين.
-5. label وصف قصير للقطعة، أو سلسلة فارغة عند عدم اليقين."""
+1. اقرأ رقم القطعة والشركة والكتابات الظاهرة حرفيًا إن أمكن؛ لا تكمل المحارف غير المقروءة بالتخمين.
+2. اختر part_number فقط من قائمة المرشحين، ولا تستنتج الرقم من الشكل وحده.
+3. إذا لم تدعم العلامات المرئية أو الأدلة الواضحة مطابقة مرشح، أعد part_number كسلسلة فارغة وconfidence=0.
+4. افصل بين OCR المرئي وبين سجل قاعدة المعرفة؛ OCR وحده لا يثبت التوافق أو الاعتماد.
+5. أعد JSON واحدًا فقط. لا تكتب تقريرًا بصريًا ولا تصف تفاصيل لا تخدم التعرف.
+6. visible_markings يحتوي نصوصًا وأرقامًا مقروءة فعلًا، وobserved_part_number الرقم المقروء حرفيًا أو سلسلة فارغة.
+7. manufacturer اسم الشركة المقروء على الملصق إن ظهر، وإلا سلسلة فارغة.
+8. bounding_box إحداثيات نسبية من 0 إلى 1 أو [] عند عدم اليقين."""
 
 RESPONSE_SCHEMA = {
     "type": "object",
@@ -32,10 +35,10 @@ RESPONSE_SCHEMA = {
             "items": {"type": "number"},
             "description": "Normalized x1,y1,x2,y2 coordinates, or an empty array.",
         },
-        "label": {
-            "type": "string",
-            "description": "Short part label, or an empty string.",
-        },
+        "label": {"type": "string"},
+        "observed_part_number": {"type": "string"},
+        "manufacturer": {"type": "string"},
+        "visible_markings": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["part_number", "confidence", "bounding_box", "label"],
     "additionalProperties": False,
@@ -62,7 +65,7 @@ class CohereVisionAdapter:
     async def identify(
         self,
         image_base64: str | None,
-        equipment_model: str,
+        equipment_model: str | None,
         hint: str | None = None,
     ) -> VisionResult:
         if not image_base64:
@@ -73,7 +76,7 @@ class CohereVisionAdapter:
                 error="image_required",
             )
 
-        candidates = self.kb.components_for(equipment_model)
+        candidates = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
         if not candidates:
             return VisionResult(
                 part_number=None,
@@ -86,10 +89,10 @@ class CohereVisionAdapter:
             f"- {c.part_number} | {c.english_name} | {c.arabic_name}" for c in candidates
         )
         user_text = (
-            f"المعدة: {equipment_model}\n"
+            f"سياق المعدة: {equipment_model or 'غير محدد؛ ابحث في جميع المرشحين'}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
             f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اختر القطعة الظاهرة في الصورة. لا تخترع رقمًا خارج القائمة."
+            "اقرأ الوسم ورقم القطعة أولًا. اختر سجلًا فقط إذا دعمت العلامات المرئية المطابقة؛ وإلا أعد part_number فارغًا."
         )
 
         image_url = image_base64
@@ -147,12 +150,21 @@ class CohereVisionAdapter:
             )
 
         part_number = str(parsed.get("part_number") or "").strip()
+        observed_part_number = str(parsed.get("observed_part_number") or "").strip() or None
+        manufacturer = str(parsed.get("manufacturer") or "").strip() or None
+        raw_markings = parsed.get("visible_markings")
+        visible_markings = tuple(
+            item.strip() for item in raw_markings if isinstance(item, str) and item.strip()
+        ) if isinstance(raw_markings, list) else ()
         if not part_number:
             return VisionResult(
                 part_number=None,
                 confidence=_safe_confidence(parsed.get("confidence")),
                 provider=f"cohere:{self.model}",
                 error="no_match",
+                observed_part_number=observed_part_number,
+                manufacturer=manufacturer,
+                visible_markings=visible_markings,
             )
 
         allowed = {c.part_number.upper() for c in candidates}
@@ -162,6 +174,9 @@ class CohereVisionAdapter:
                 confidence=0.0,
                 provider=f"cohere:{self.model}",
                 error="part_number_not_in_candidates",
+                observed_part_number=observed_part_number,
+                manufacturer=manufacturer,
+                visible_markings=visible_markings,
             )
 
         label = parsed.get("label")
@@ -171,6 +186,9 @@ class CohereVisionAdapter:
             bounding_box=clamp_box(parsed.get("bounding_box")),
             label=label.strip() if isinstance(label, str) and label.strip() else None,
             provider=f"cohere:{self.model}",
+            observed_part_number=observed_part_number,
+            manufacturer=manufacturer,
+            visible_markings=visible_markings,
         )
 
 

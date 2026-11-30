@@ -506,11 +506,15 @@ export function ChatScreen() {
     setDraft("");
     setError(null);
     setMicError(null);
-    if (image) lastImageRef.current = image;
+    if (image) {
+      lastImageRef.current = image;
+      setSession(null);
+      sessionRef.current = null;
+    }
 
     const displayText =
       text ||
-      (options?.mode === "identify" ? "حدد القطعة في هذه الصورة" : "صورة من الكاميرا");
+      "التقاط صورة لتحديد المكوّن";
     const history: ChatTurn[] = messagesRef.current
       .filter((message) => message.role === "user" || message.text.length > 0)
       .slice(-12)
@@ -757,13 +761,10 @@ export function ChatScreen() {
     void send(reply);
   }
 
-  function handleCameraCapture(image: string, mode: "describe" | "identify") {
+  function handleCameraCapture(image: string) {
     setCameraOpen(false);
     lastImageRef.current = image;
-    void send(
-      mode === "describe" ? "صف الصورة واذكر ما يظهر بوضوح" : "حدد المعدات من الصورة",
-      { image, mode },
-    );
+    void send("", { image, mode: "identify" });
   }
 
   function resetConversation() {

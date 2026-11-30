@@ -42,6 +42,9 @@ class ManualDocument(BaseModel):
     indexed_at: datetime
     rights_confirmed: bool
     rights_note: str = Field(min_length=8, max_length=1000)
+    source_type: str = Field(default="other", min_length=2, max_length=40)
+    verification_status: str = Field(default="UNVERIFIED", pattern=r"^(VERIFIED|PRELIMINARY|UNVERIFIED|NOT FOUND)$")
+    verification_notes: str | None = Field(default=None, max_length=1000)
 
 
 class ManualChunk(BaseModel):
@@ -100,6 +103,9 @@ class ManualDocumentSummary(BaseModel):
     pages_requiring_ocr: int
     indexed_at: datetime
     source_url: str | None
+    source_type: str = "other"
+    verification_status: str = "UNVERIFIED"
+    verification_notes: str | None = None
 
 
 class ManualSearchHit(BaseModel):
@@ -115,6 +121,10 @@ class ManualSearchHit(BaseModel):
     excerpt: str
     source_url: str | None
     score: float
+    record_id: str
+    source_type: str = "other"
+    verification_status: str = "UNVERIFIED"
+    verification_notes: str | None = None
 
 
 class ManualSearchResponse(BaseModel):
@@ -382,6 +392,9 @@ class ManualLibrary:
                 pages_requiring_ocr=document.pages_requiring_ocr,
                 indexed_at=document.indexed_at,
                 source_url=str(document.source_url) if document.source_url else None,
+                source_type=document.source_type,
+                verification_status=document.verification_status,
+                verification_notes=document.verification_notes,
             )
             for document in sorted(self.documents.values(), key=lambda item: item.title.lower())
         ]
@@ -391,6 +404,7 @@ class ManualLibrary:
         query: str,
         equipment_model: str | None = None,
         limit: int = 5,
+        component_terms: list[str] | None = None,
     ) -> list[ManualSearchHit]:
         query_terms = _terms(query)
         if not query_terms or not self.chunks:
@@ -405,7 +419,35 @@ class ManualLibrary:
                 continue
             if equipment_model and equipment_model not in document.equipment_models:
                 continue
-            eligible.append((chunk, document, _terms(chunk.text)))
+            chunk_terms = _terms(chunk.text)
+            if component_terms:
+                # Match a complete, distinctive component identifier or name phrase.
+                # A generic token such as "valve", "seal", or "sensor" is not enough
+                # to pull another component's manual section into the answer.
+                candidate_text = normalize_arabic(
+                    " ".join(
+                        [chunk.text, document.title, document.manufacturer, *document.model_codes]
+                    )
+                ).lower()
+                compact_candidate = re.sub(r"[^a-z0-9]", "", candidate_text)
+                matched_component = False
+                for raw_identifier in component_terms:
+                    identifier = normalize_arabic(raw_identifier).strip().lower()
+                    compact_identifier = re.sub(r"[^a-z0-9]", "", identifier)
+                    if not identifier:
+                        continue
+                    if len(identifier.split()) >= 2 and identifier in candidate_text:
+                        matched_component = True
+                        break
+                    if len(identifier) >= 7 and identifier in candidate_text:
+                        matched_component = True
+                        break
+                    if len(compact_identifier) >= 6 and compact_identifier in compact_candidate:
+                        matched_component = True
+                        break
+                if not matched_component:
+                    continue
+            eligible.append((chunk, document, chunk_terms))
         if not eligible:
             return []
 
@@ -452,6 +494,10 @@ class ManualLibrary:
                     excerpt=excerpt,
                     source_url=str(document.source_url) if document.source_url else None,
                     score=round(score, 4),
+                    record_id=chunk.chunk_id,
+                    source_type=document.source_type,
+                    verification_status=document.verification_status,
+                    verification_notes=document.verification_notes,
                 )
             )
         hits.sort(key=lambda item: (-item.score, item.document_id, item.pdf_page_number))

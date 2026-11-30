@@ -15,7 +15,7 @@ from app.knowledge.manual_index import (
 )
 
 
-def _make_index(index_dir, doc_id="grundfos-cr5", model="Grundfos CR 5 Model A"):
+def _make_index(index_dir, doc_id="grundfos-cr5", model="Grundfos CR 5 Model A", source_type="other", verification_status="UNVERIFIED"):
     document = ManualDocument(
         doc_id=doc_id,
         title="Service instructions CR 1, CR 3 and CR 5",
@@ -33,6 +33,8 @@ def _make_index(index_dir, doc_id="grundfos-cr5", model="Grundfos CR 5 Model A")
         indexed_at=datetime.now(timezone.utc),
         rights_confirmed=True,
         rights_note="Authorized test fixture for automated tests",
+        source_type=source_type,
+        verification_status=verification_status,
     )
     chunks = [
         ManualChunk(
@@ -87,6 +89,44 @@ def test_manual_search_can_be_scoped_to_exact_equipment_model(tmp_path):
 
     assert library.search("shaft seal", equipment_model="Grundfos CR 5 Model A")
     assert library.search("shaft seal", equipment_model="Caterpillar C15 ACERT") == []
+
+
+def test_manual_search_can_be_scoped_to_component_and_preserves_evidence_metadata(tmp_path):
+    _make_index(tmp_path)
+    library = ManualLibrary.load(tmp_path)
+
+    hits = library.search(
+        "shaft seal replacement",
+        equipment_model="Grundfos CR 5 Model A",
+        component_terms=["shaft seal", "105"],
+    )
+    assert hits
+    assert hits[0].record_id == "2" * 64
+    assert hits[0].verification_status == "UNVERIFIED"
+    assert hits[0].source_type == "other"
+    assert library.search(
+        "shaft seal replacement",
+        equipment_model="Grundfos CR 5 Model A",
+        component_terms=["fuel injection actuator"],
+    ) == []
+    # A generic shared word is not enough to associate a manual chunk with a component.
+    assert library.search(
+        "shaft seal replacement",
+        equipment_model="Grundfos CR 5 Model A",
+        component_terms=["seal"],
+    ) == []
+
+
+def test_manual_verification_status_and_source_type_survive_index_loading(tmp_path):
+    _make_index(tmp_path, source_type="oem_manual", verification_status="VERIFIED")
+    library = ManualLibrary.load(tmp_path)
+
+    document = library.list_documents()[0]
+    hit = library.search("shaft seal replacement", component_terms=["shaft seal"])[0]
+    assert document.source_type == "oem_manual"
+    assert document.verification_status == "VERIFIED"
+    assert hit.source_type == "oem_manual"
+    assert hit.verification_status == "VERIFIED"
 
 
 def test_local_index_lists_manual_metadata_without_pdf_content(tmp_path):

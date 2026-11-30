@@ -16,6 +16,7 @@ class FakeChat:
         context: str | None = None,
         image_base64: str | None = None,
         describe: bool = False,
+        manual_context: str | None = None,
     ) -> ChatReply:
         self.calls.append(
             {
@@ -24,6 +25,7 @@ class FakeChat:
                 "context": context,
                 "image_base64": image_base64,
                 "describe": describe,
+                "manual_context": manual_context,
             }
         )
         return ChatReply(text="هذه إجابة عامة تجريبية.", provider="fake")
@@ -55,19 +57,21 @@ def test_welcome_lists_equipment_and_quick_replies(client):
     assert "الكاميرا" in " ".join(body["quick_replies"])
 
 
-def test_chat_response_has_stable_prd_contract_for_missing_question(client):
+def test_image_without_question_starts_identification_contract(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
     assert body["request_id"]
-    assert body["status"] == "abstained"
-    assert body["simulated"] is False
-    assert body["part"] is None
+    assert body["status"] == "ok"
+    assert body["simulated"] is True
+    assert body["part"] is not None
+    assert body["part"]["confirmed"] is False
     assert body["question"] == {"text": None, "input_mode": "text"}
     assert body["safety_warnings"] == []
     assert body["answer"] is None
     assert body["sources"] == []
-    assert body["validation"] is None
-    assert body["abstention"]["reason_code"] == "QUESTION_AMBIGUOUS"
+    assert body["validation"]["identity_confirmed"] is False
+    assert body["abstention"] is None
     assert body["error"] is None
+    assert body["session"]["identified_component"] is not None
 
 
 def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
@@ -90,11 +94,13 @@ def test_chat_response_contract_carries_voice_input_and_simulation_flag(client):
     assert body["abstention"] is None
     assert body["error"] is None
 
-def test_image_without_question_abstains(client):
+def test_image_without_question_identifies_and_asks_what_is_needed(client):
     body = _chat(client, "", image_base64="AA==", mode="identify")
-    assert body["abstained"] is True
-    assert body["session"] is None
-    assert "السؤال" in body["message_ar"]
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert body["session"]["identified_component"]["confirmed"] is False
+    assert "ما الذي تريد معرفته" in body["message_ar"]
+    assert "أكد" in body["message_ar"]
 
 
 def test_camera_and_microphone_actions(client):
@@ -157,7 +163,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
     assert blocked["session"]["state"] == "IDENTIFIED"
-    assert "لا أستطيع عرض عزم الشد" in blocked["message_ar"]
+    assert "NOT FOUND" in blocked["message_ar"]
     assert "45" not in blocked["message_ar"]
 
     loto = client.post(
@@ -168,6 +174,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     assert loto.json()["detail"]["code"] == "safety_not_verified"
 
     torque = _chat(client, "كم العزم؟", session_id=session_id)
+    assert "NOT FOUND" in torque["message_ar"]
     assert "45" not in torque["message_ar"]
     assert torque["session"]["current_step"] is None
     assert torque["session"]["procedure_available"] is False
@@ -194,7 +201,8 @@ def test_safety_question_without_session_never_calls_llm(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "كم عزم صمام 312-5620؟")
     assert body["source"] == "system"
-    assert "قاعدة المعرفة" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "45" not in body["message_ar"]
     assert body["abstained"] is True
     assert fake.calls == []
 
@@ -227,13 +235,12 @@ def test_manual_search_disabled_abstains_with_authentication_guidance(client):
     assert "المصادقة والصلاحيات" in body["message_ar"]
 
 
-def test_image_without_question_is_rejected_before_identification(client, monkeypatch):
+def test_image_without_question_does_not_call_general_chat(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "", image_base64="AA==")
-    assert body["source"] == "system"
-    assert body["abstained"] is True
-    assert "السؤال" in body["message_ar"]
-    assert body["equipment"] == []
+    assert body["source"] == "vision"
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
     assert fake.calls == []
 
 
@@ -241,8 +248,8 @@ def test_maintenance_question_without_confirmed_equipment_abstains(client, monke
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "low hydraulic oil level")
     assert body["abstained"] is True
-    assert "معدة" in body["abstention_reason_ar"]
-    assert len(body["equipment"]) == 2
+    assert "مكوّن" in body["abstention_reason_ar"]
+    assert body["equipment"] == []
     assert fake.calls == []
 
 
@@ -251,8 +258,8 @@ def test_maintenance_question_with_session_uses_manual_retrieval(client, monkeyp
     from app.services.chat import ChatService
 
     service = get_chat_service()
-    service.settings.manual_search_enabled = True
-    service.settings.environment = "test"
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
 
     fake = _use_fake_chat(monkeypatch)
     start = _chat(client, "ابدأ جلسة على 320D")
@@ -262,26 +269,28 @@ def test_maintenance_question_with_session_uses_manual_retrieval(client, monkeyp
     assert "المعدات المتاحة" in start["message_ar"]
     body = _chat(client, "low hydraulic oil level")
     assert body["abstained"] is True
-    assert "معدة" in body["abstention_reason_ar"]
+    assert "مكوّن" in body["abstention_reason_ar"]
     assert fake.calls == []
 
 
-def test_explicit_image_identification_uses_grounded_part(client, monkeypatch):
+def test_explicit_image_identification_uses_global_catalog_and_new_session(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     start = _chat(client, "ابدأ جلسة على C15")
-    session_id = start["session"]["session_id"]
+    old_session_id = start["session"]["session_id"]
 
     body = _chat(
         client,
         "حدد القطعة 312-5620",
         image_base64="AA==",
         mode="identify",
-        session_id=session_id,
+        session_id=old_session_id,
     )
     assert body["session"]["state"] == "IDENTIFIED"
     assert body["session"]["identified_component"]["part_number"] == "312-5620"
-    _confirm_part(client, session_id)
-    assert fake.calls == []  # identification never goes through the LLM
+    new_session_id = body["session"]["session_id"]
+    assert new_session_id != old_session_id
+    _confirm_part(client, new_session_id)
+    assert fake.calls == []
 
 
 def test_chat_unhandled_provider_exception_returns_safe_service_error(client, monkeypatch):
@@ -316,7 +325,8 @@ def test_unverified_part_number_is_not_presented_as_oem_citation(client):
     body = _chat(client, "ما رقم القطعة؟", session_id=session_id)
     assert body["abstained"] is True
     assert "SENR9834-08" not in body["message_ar"]
-    assert "تجريبي" in body["message_ar"]
+    assert "PRELIMINARY" in body["message_ar"]
+    assert "Solenoid / Pump Solenoid Valve" in body["message_ar"]
 
 
 def test_general_questions_are_answered_by_configured_chat_provider(client, monkeypatch):
@@ -329,7 +339,7 @@ def test_general_questions_are_answered_by_configured_chat_provider(client, monk
     assert fake.calls[0]["message"] == "اشرح لي باختصار ما وظيفة المضخة؟"
 
 
-def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
+def test_legacy_describe_mode_is_identification_only(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(
         client,
@@ -337,12 +347,11 @@ def test_image_describe_mode_calls_vision_provider(client, monkeypatch):
         image_base64="AA==",
         mode="describe",
     )
-    assert body["message_ar"] == "هذه إجابة عامة تجريبية."
     assert body["source"] == "vision"
-    assert not body["abstained"]
-    assert len(fake.calls) == 1
-    assert fake.calls[0]["image_base64"] == "AA=="
-    assert fake.calls[0]["describe"] is True
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert "ما الذي تريد معرفته" in body["message_ar"]
+    assert fake.calls == []
 
 def test_general_chat_reports_missing_provider_configuration(client, monkeypatch):
     service = get_chat_service()
@@ -353,7 +362,7 @@ def test_general_chat_reports_missing_provider_configuration(client, monkeypatch
     assert "مزود المحادثة غير مهيأ" in body["abstention_reason_ar"]
 
 
-def test_image_description_reports_missing_provider_configuration(client, monkeypatch):
+def test_image_identification_does_not_depend_on_general_chat_provider(client, monkeypatch):
     service = get_chat_service()
     monkeypatch.setattr(service, "chat", None)
     body = _chat(
@@ -362,43 +371,57 @@ def test_image_description_reports_missing_provider_configuration(client, monkey
         image_base64="AA==",
         mode="describe",
     )
-    assert body["abstained"] is True
-    assert "فهم الصور غير مهيأة" in body["message_ar"]
+    assert body["session"] is not None
+    assert body["session"]["identified_component"] is not None
+    assert not body["abstained"]
 
 
-def test_3125620_function_question_uses_preliminary_knowledge(client, monkeypatch):
+def test_3125620_function_question_uses_preliminary_knowledge_after_confirmation(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "What is the function of component 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "What is the function of this component?", session_id=session_id)
     assert body["source"] == "system"
-    assert "لم تُتحقق بعد" in body["message_ar"]
+    assert "حالة الدليل: PRELIMINARY" in body["message_ar"]
     assert "IVA" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_symptom_question_does_not_invent_failures(client, monkeypatch):
+def test_3125620_symptom_question_returns_not_found_without_inventing_failures(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "What symptoms could indicate a problem with 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "What symptoms could indicate a problem with this component?", session_id=session_id)
     assert body["source"] == "system"
-    assert "لا توجد أعراض" in body["message_ar"]
-    assert "لا يثبت" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_initial_inspection_returns_noninvasive_checks(client, monkeypatch):
+def test_3125620_initial_inspection_returns_preliminary_noninvasive_checks(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "How can I perform an initial inspection of 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "How can I perform an initial inspection of this component?", session_id=session_id)
     assert body["source"] == "system"
+    assert "PRELIMINARY" in body["message_ar"]
     assert "دون فك" in body["message_ar"]
     assert "رقم ترتيب المحرك" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_removal_and_replacement_are_blocked(client, monkeypatch):
+def test_3125620_removal_and_replacement_return_not_found(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "How do I remove and replace 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "How do I remove and replace this component?", session_id=session_id)
     assert body["abstained"] is True
-    assert "لا توجد خطوات إزالة أو تركيب" in body["message_ar"]
-    assert "لا تبدأ الفك" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "لا تبدأ الصيانة" in body["message_ar"]
     assert fake.calls == []
 
 
@@ -406,6 +429,176 @@ def test_3125620_torque_specification_is_not_fabricated(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "What torque specification should I use for 312-5620?")
     assert body["abstained"] is True
-    assert "قاعدة المعرفة" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Torque values" in body["message_ar"]
     assert "45" not in body["message_ar"]
     assert fake.calls == []
+
+
+def _identified_3125620_session(client) -> str:
+    identified = _chat(client, "", image_base64="AA==", mode="identify")
+    assert identified["session"]["identified_component"]["part_number"] == "312-5620"
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    return session_id
+
+
+def test_flow_b_image_then_repair_question_returns_only_documented_status(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I repair this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Repair, removal, installation, maintenance procedures" in body["message_ar"]
+    assert "لا تبدأ الصيانة" in body["message_ar"]
+    assert "خطوة 1" not in body["message_ar"]
+
+
+def test_flow_c_diagnostic_question_does_not_invent_tests(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How can I diagnose a problem with this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
+    assert "اختبر المقاومة" not in body["message_ar"]
+
+
+def test_flow_d_electrical_question_returns_missing_values_only(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "What is its operating voltage and resistance?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "Physical specifications" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "24 V" not in body["message_ar"]
+
+
+def test_flow_e_compatibility_preserves_preliminary_and_missing_statuses(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "Which engines is this component compatible with?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "C6.4" in body["message_ar"]
+    assert "C6.6" in body["message_ar"]
+    assert "PRELIMINARY" in body["message_ar"]
+    assert "C15 ACERT" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "VERIFIED — موثّق" not in body["message_ar"]
+
+
+def test_flow_f_post_installation_follow_up_keeps_active_component(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "What should I check after installing it?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "312-5620" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Repair, removal, installation, maintenance procedures" in body["message_ar"]
+
+
+def test_flow_g_new_image_replaces_previous_component_context(client, monkeypatch):
+    from app.adapters.vision.base import VisionResult
+    from app.deps import get_chat_service
+
+    service = get_chat_service()
+    results = iter([
+        VisionResult(part_number="312-5620", confidence=0.96, provider="openrouter"),
+        VisionResult(part_number="DEMO-S7-CTC-01", confidence=0.97, provider="openrouter"),
+    ])
+
+    async def identify_next(image_base64, equipment_model=None, hint=None):
+        return next(results)
+
+    monkeypatch.setattr(service.assistant, "_run_vision", identify_next)
+    first = _chat(client, "", image_base64="AA==")
+    first_session_id = first["session"]["session_id"]
+    _confirm_part(client, first_session_id)
+
+    second = _chat(client, "", image_base64="BB==", session_id=first_session_id)
+    second_session_id = second["session"]["session_id"]
+    assert second_session_id != first_session_id
+    assert second["session"]["identified_component"]["part_number"] == "DEMO-S7-CTC-01"
+    assert second["session"]["equipment_model"] == "Siemens S7-1200 Control Panel"
+
+    follow_up = _chat(
+        client,
+        "What is its operating voltage and resistance?",
+        session_id=second_session_id,
+    )
+    assert "312-5620" not in follow_up["message_ar"]
+    assert follow_up["session"]["identified_component"]["part_number"] == "DEMO-S7-CTC-01"
+
+
+def test_flow_h_missing_verified_procedure_never_uses_similar_component(client):
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I remove this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "NOT FOUND" in body["message_ar"]
+    assert "مكوّن مشابه" not in body["message_ar"] or "لن أستخدم" in body["message_ar"]
+
+
+def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(client, monkeypatch):
+    from app.adapters.chat.cohere_chat import ChatReply
+    from app.deps import get_chat_service, get_manual_library
+    from app.knowledge.manual_index import ManualSearchHit
+
+    class FakeLibrary:
+        documents = [object()]
+
+        def __init__(self):
+            self.search_args = None
+
+        def search(self, query, equipment_model=None, limit=5, component_terms=None):
+            self.search_args = {
+                "query": query,
+                "equipment_model": equipment_model,
+                "limit": limit,
+                "component_terms": component_terms,
+            }
+            return [ManualSearchHit(
+                document_id="siemens-s7",
+                title="S7-1200 Programmable controller",
+                manufacturer="Siemens",
+                document_number="A5E02486680",
+                revision="V4.7",
+                pdf_page_index=10,
+                pdf_page_number=11,
+                printed_page_number=11,
+                section_title="Electrical characteristics",
+                excerpt="The selected module's operating values are described in this section.",
+                source_url="https://support.industry.siemens.com/",
+                score=0.91,
+                record_id="chunk-test-001",
+                source_type="oem_manual",
+                verification_status="UNVERIFIED",
+                verification_notes="No independent content review recorded.",
+            )]
+
+    class EvidenceChat:
+        def __init__(self):
+            self.calls = []
+
+        async def reply(self, message, history=None, context=None, image_base64=None, describe=False, manual_context=None):
+            self.calls.append({"message": message, "history": history, "context": context, "manual_context": manual_context})
+            return ChatReply(text="لم يثبت المقتطف قيمة محددة للجهد أو المقاومة [S1].", provider="fake")
+
+    service = get_chat_service()
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
+    library = FakeLibrary()
+    evidence_chat = EvidenceChat()
+    fake_loader = lambda: library
+    fake_loader.cache_clear = get_manual_library.cache_clear
+    monkeypatch.setattr("app.deps.get_manual_library", fake_loader)
+    monkeypatch.setattr(service, "chat", evidence_chat)
+
+    start = _chat(client, "ابدأ جلسة على Siemens S7-1200")
+    session_id = start["session"]["session_id"]
+    _chat(client, "حدد القطعة DEMO-S7-CTC-01", session_id=session_id)
+    _confirm_part(client, session_id)
+
+    body = _chat(client, "What is the operating voltage of this component?", session_id=session_id)
+    assert body["abstained"] is True
+    assert "UNVERIFIED" in body["message_ar"]
+    assert "chunk-test-001" in body["message_ar"]
+    assert library.search_args["equipment_model"] == "Siemens S7-1200 Control Panel"
+    assert "DEMO-S7-CTC-01" in library.search_args["component_terms"]
+    assert evidence_chat.calls[0]["history"] == []
+    assert "UNVERIFIED" in evidence_chat.calls[0]["manual_context"]
