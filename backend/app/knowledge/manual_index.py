@@ -42,6 +42,9 @@ class ManualDocument(BaseModel):
     indexed_at: datetime
     rights_confirmed: bool
     rights_note: str = Field(min_length=8, max_length=1000)
+    source_type: str = Field(default="other", min_length=2, max_length=40)
+    verification_status: str = Field(default="UNVERIFIED", pattern=r"^(VERIFIED|PRELIMINARY|UNVERIFIED|NOT FOUND)$")
+    verification_notes: str | None = Field(default=None, max_length=1000)
 
 
 class ManualChunk(BaseModel):
@@ -115,6 +118,10 @@ class ManualSearchHit(BaseModel):
     excerpt: str
     source_url: str | None
     score: float
+    record_id: str
+    source_type: str = "other"
+    verification_status: str = "UNVERIFIED"
+    verification_notes: str | None = None
 
 
 class ManualSearchResponse(BaseModel):
@@ -391,6 +398,7 @@ class ManualLibrary:
         query: str,
         equipment_model: str | None = None,
         limit: int = 5,
+        component_terms: list[str] | None = None,
     ) -> list[ManualSearchHit]:
         query_terms = _terms(query)
         if not query_terms or not self.chunks:
@@ -405,7 +413,24 @@ class ManualLibrary:
                 continue
             if equipment_model and equipment_model not in document.equipment_models:
                 continue
-            eligible.append((chunk, document, _terms(chunk.text)))
+            chunk_terms = _terms(chunk.text)
+            if component_terms:
+                normalized_chunk = normalize_arabic(chunk.text).lower()
+                normalized_metadata = normalize_arabic(
+                    " ".join([document.title, document.manufacturer, *document.model_codes])
+                ).lower()
+                identifiers = [
+                    term for term in _terms(" ".join(component_terms))
+                    if len(term) >= 3
+                ]
+                if not identifiers or not any(
+                    term in chunk_terms
+                    or term in normalized_chunk
+                    or term in normalized_metadata
+                    for term in identifiers
+                ):
+                    continue
+            eligible.append((chunk, document, chunk_terms))
         if not eligible:
             return []
 
@@ -452,6 +477,10 @@ class ManualLibrary:
                     excerpt=excerpt,
                     source_url=str(document.source_url) if document.source_url else None,
                     score=round(score, 4),
+                    record_id=chunk.chunk_id,
+                    source_type=document.source_type,
+                    verification_status=document.verification_status,
+                    verification_notes=document.verification_notes,
                 )
             )
         hits.sort(key=lambda item: (-item.score, item.document_id, item.pdf_page_number))
