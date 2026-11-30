@@ -1271,20 +1271,23 @@ class ChatService:
 
     def _context(self, session: Session | None) -> str:
         if session is None:
-            return "لا توجد جلسة صيانة نشطة."
+            return "لا توجد جلسة أو مكوّن نشط."
         lines = [
-            f"المعدة: {session.equipment_model}",
+            f"سياق المعدة الحالي: {session.equipment_model} (سياق جلسة، وليس إثبات توافق مستقلًا).",
             f"حالة الجلسة: {_STATE_AR.get(session.state, session.state.value)}",
+            f"تأكيد الفني لهوية المكوّن: {'نعم' if session.part_confirmed else 'لا'}",
         ]
         record = self._record(session)
         if record is not None:
-            lines.append(f"القطعة المحددة: {record.arabic_name} ({record.part_number})")
-            lines.append(f"الخطوة الحالية: {session.step_index} من {len(record.steps)}")
+            lines.extend([
+                f"المكوّن النشط فقط: {record.arabic_name} ({record.part_number}).",
+                f"حالة سجل المعرفة: {'VERIFIED' if self.kb.data_status_for(record.part_number) == 'verified' else 'UNVERIFIED'}.",
+            ])
         else:
-            lines.append("لم تُحدد قطعة بعد.")
+            lines.append("لم يتم تحديد مكوّن نشط.")
         lines.append(
-            "لا تذكر أي قيمة عزم أو خطوات فك أو إجراءات عزل؛ هذه من اختصاص "
-            "محرك قاعدة المعرفة الحتمي."
+            "أجب عن سؤال المستخدم الحالي فقط. لا تعتبر سياق المعدة أو التشابه البصري دليل توافق. "
+            "اربط كل معلومة بمصدرها وحالة التحقق، وامتنع عند غياب الدليل."
         )
         return "\n".join(lines)
 
