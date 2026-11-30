@@ -377,8 +377,8 @@ docker compose up --build
 
 يستخدم نشر Railway خدمتين: Backend خاص وFrontend عام، مع تمرير `/api` و`/health` و`/ws` عبر Nginx من نفس نطاق الواجهة.
 
-- مزود الرؤية والمحادثة المدعوم في الإعداد الحالي: Cohere. تحفظ `COHERE_API_KEY` في متغيرات Railway السرية فقط، وليس في Git أو ملفات الواجهة.
-- يتطلب التفعيل `VISION_PROVIDER=cohere` و`CHAT_PROVIDER=cohere`، مع `DEMO_MODE=false`.
+- يدعم Backend مزوّدات الرؤية OpenRouter/OpenAI/Cohere/Gemini، والمحادثة Cohere/Gemini. تحفظ جميع المفاتيح في متغيرات Railway السرية فقط، وليس في Git أو ملفات الواجهة.
+- لتفعيل Gemini للرؤية والمحادثة استخدم `VISION_PROVIDER=gemini` و`CHAT_PROVIDER=gemini` مع `GEMINI_API_KEY` و`DEMO_MODE=false`. تفاصيل الإعداد في [دليل Gemini](docs/GEMINI_PROVIDER_AR.md).
 - المصادقة الحالية على `main` تستخدم Cookie آمنًا HttpOnly، وتُفعّل عبر `AUTH_REQUIRED=true` و`JWT_SECRET_KEY` وبيانات المالك الأول الموضحة في دليل Railway.
 - يستخدم الخادم Volume دائمًا في `/app/data/sessions` لقاعدة SQLite. التخزين مناسب لنسخة Backend واحدة، وليس لتشغيل عدة نسخ متزامنة.
 - بيانات الصيانة التسع ما زالت `sample`؛ لا تستخدم عزمًا أو إجراءً صناعيًا قبل استيراد كتيب OEM مرخّص ومراجعته من شخصين مستقلين.

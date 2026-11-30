@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
+    # Gemini OpenAI-compatible Chat Completions API (server-side only)
+    gemini_api_key: str | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    gemini_vision_model: str = "gemini-3.8-flash"
+    gemini_chat_model: str = "gemini-3.8-flash"
+
     # Cohere Chat v2 provider (native endpoint with JSON schema support)
     cohere_api_key: str | None = None
     cohere_base_url: str = "https://api.cohere.com/v2"
