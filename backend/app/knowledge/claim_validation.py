@@ -34,7 +34,7 @@ def format_claim_answer(data: dict[str, Any], question: str) -> str:
     """Return only claims relevant to the current question, preserving their status."""
     q = question.casefold()
     spec_terms = (
-        "spec", "voltage", "resistance", "pressure", "pinout", "diagnostic",
+        "spec", "voltage", "resistance", "pressure", "pinout", "diagnos", "diagnostic",
         "repair", "remove", "installation", "procedure", "maintenance",
         "torque", "عزم", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط",
         "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة",
