@@ -538,7 +538,7 @@ class ChatService:
                     evidence.append("العلامات المقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
 
                 candidate_components = []
-                if vision.error == "no_match":
+                if vision.candidate_part_numbers:
                     for part_number in vision.candidate_part_numbers[:3]:
                         record = self.kb.get_component(part_number)
                         if record is None:
@@ -1187,7 +1187,7 @@ class ChatService:
             return preliminary
 
         procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
-        if categories.intersection(procedure_categories):
+        if categories.intersection(procedure_categories) and self.assistant.guard.procedure_is_verified(record):
             gate_reply = self._procedure_gate_reply(session, record)
             if gate_reply is not None:
                 return gate_reply
