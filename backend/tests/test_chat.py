@@ -630,3 +630,64 @@ def test_image_without_exact_match_returns_preliminary_catalog_candidates(client
     assert [item["part_number"] for item in body["components"]] == ["312-5620"]
     assert "ترشيحات أولية" in body["message_ar"]
     assert "تحديدًا مؤكدًا" in body["message_ar"]
+
+
+def test_verified_manual_repair_can_be_retrieved_when_catalog_record_is_preliminary(client, monkeypatch):
+    from app.adapters.chat.cohere_chat import ChatReply
+    from app.deps import get_chat_service, get_manual_library
+    from app.knowledge.manual_index import ManualSearchHit
+
+    class VerifiedLibrary:
+        documents = [object()]
+
+        def search(self, query, equipment_model=None, limit=5, component_terms=None):
+            assert "312-5620" in component_terms
+            return [ManualSearchHit(
+                document_id="caterpillar-service",
+                title="Caterpillar Engine Service Manual",
+                manufacturer="Caterpillar",
+                document_number="OEM-SERVICE",
+                revision="current",
+                pdf_page_index=20,
+                pdf_page_number=21,
+                printed_page_number=21,
+                section_title="Component repair",
+                excerpt="The manual documents the component-specific repair procedure.",
+                source_url="https://www.cat.com/",
+                score=0.96,
+                record_id="verified-repair-001",
+                source_type="oem_manual",
+                verification_status="VERIFIED",
+                verification_notes="Reviewed against the matching OEM manual.",
+            )]
+
+    class EvidenceChat:
+        def __init__(self):
+            self.calls = []
+
+        async def reply(self, message, history=None, context=None, image_base64=None, describe=False, manual_context=None):
+            self.calls.append({"message": message, "manual_context": manual_context})
+            return ChatReply(
+                text="يوثق دليل الشركة إجراء الإصلاح الخاص بالمكوّن [S1].",
+                provider="fake",
+            )
+
+    service = get_chat_service()
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
+    library = VerifiedLibrary()
+    fake_loader = lambda: library
+    fake_loader.cache_clear = get_manual_library.cache_clear
+    monkeypatch.setattr("app.deps.get_manual_library", fake_loader)
+    evidence_chat = EvidenceChat()
+    monkeypatch.setattr(service, "chat", evidence_chat)
+
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I repair this component?", session_id=session_id)
+
+    assert body["source"] == "general"
+    assert body["abstained"] is False
+    assert "الإصلاح الخاص بالمكوّن" in body["message_ar"]
+    assert "VERIFIED" in body["message_ar"]
+    assert evidence_chat.calls
+    assert "VERIFIED" in evidence_chat.calls[0]["manual_context"]
