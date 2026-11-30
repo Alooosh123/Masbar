@@ -531,24 +531,56 @@ class ChatService:
             if response is None:
                 evidence = []
                 if vision.observed_part_number:
-                    evidence.append(f"قراءة OCR الظاهرة: {vision.observed_part_number} (قراءة غير مؤكدة وليست مطابقة بحد ذاتها).")
+                    evidence.append(f"قراءة OCR: {vision.observed_part_number} — قراءة مرئية تحتاج مراجعة.")
                 if vision.manufacturer:
                     evidence.append(f"الشركة المقروءة من الملصق: {vision.manufacturer}.")
                 if vision.visible_markings:
                     evidence.append("العلامات المقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
-                evidence_text = "\n".join(evidence)
+
+                candidate_components = []
+                if vision.candidate_part_numbers:
+                    for part_number in vision.candidate_part_numbers[:3]:
+                        record = self.kb.get_component(part_number)
+                        if record is None:
+                            continue
+                        candidate_components.append(
+                            ComponentSummary(
+                                part_number=record.part_number,
+                                english_name=record.english_name,
+                                arabic_name=record.arabic_name,
+                                equipment_models=record.equipment_models,
+                                verification_status=self.kb.data_status_for(record.part_number),
+                            )
+                        )
+
+                if candidate_components:
+                    message_ar = (
+                        "لم أستطع تأكيد هوية المكوّن من العلامات الظاهرة. "
+                        "وجدت سجلات محتملة من كتالوج مسبار؛ هذه ترشيحات أولية وليست تحديدًا مؤكدًا. "
+                        "اختر المرشح الأقرب إلى القطعة أو أعد تصوير لوحة البيانات."
+                    )
+                    if evidence:
+                        message_ar += "\n\nالأدلة المقروءة:\n" + "\n".join(evidence)
+                    return ChatResponse(
+                        message_ar=message_ar,
+                        source="vision",
+                        components=candidate_components,
+                        abstained=False,
+                        quick_replies=["إعادة التقاط الصورة"],
+                    )
+
                 message_ar = (
-                    "لم أتمكن من مطابقة المكوّن مع سجل محدد في قاعدة المعرفة. "
-                    "لن أستنتج هويته من الشكل وحده. أرسل صورة أوضح للرقم والعلامة المصنّعة."
+                    "لم أتمكن من تحديد سجل مناسب من الأدلة المقروءة. "
+                    "لن أستنتج الهوية من الشكل وحده. أرسل صورة أوضح لرقم القطعة ولوحة الشركة المصنّعة."
                 )
-                if evidence_text:
-                    message_ar += "\n\n" + evidence_text
+                if evidence:
+                    message_ar += "\n\nالأدلة المقروءة:\n" + "\n".join(evidence)
                 return ChatResponse(
                     message_ar=message_ar,
                     source="vision",
                     session=None,
                     abstained=True,
-                    abstention_reason_ar="لم توجد مطابقة موثوقة بين أدلة الصورة والمرشحين المدعومين.",
+                    abstention_reason_ar="لم تتوفر أدلة كافية لتحديد مرشح من كتالوج مسبار.",
                     quick_replies=["إعادة التقاط الصورة"],
                 )
 
@@ -703,9 +735,14 @@ class ChatService:
             active_record = self._record(session)
             if active_record is None:
                 return self._needs_component_context(session, query)
-            gate_reply = self._procedure_gate_reply(session, active_record)
-            if gate_reply is not None:
-                return gate_reply
+            # The catalog record may be preliminary while an imported, exact-
+            # component OEM manual is independently VERIFIED. Preserve the
+            # existing LOTO gate for verified catalog procedures, but do not
+            # block evidence retrieval before checking the manual index.
+            if self.assistant.guard.procedure_is_verified(active_record):
+                gate_reply = self._procedure_gate_reply(session, active_record)
+                if gate_reply is not None:
+                    return gate_reply
 
         library = get_manual_library()
         if not library.documents:
@@ -759,21 +796,33 @@ class ChatService:
         categories = self._question_categories(query)
         procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         verified_hits = [hit for hit in hits if hit.verification_status == "VERIFIED"]
-        if categories.intersection(procedure_categories) and not verified_hits:
-            return ChatResponse(
-                message_ar=(
-                    "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
-                    "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
-                    + self._manual_source_lines(hits)
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
-            )
+        if categories.intersection(procedure_categories):
+            if not verified_hits:
+                return ChatResponse(
+                    message_ar=(
+                        "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
+                        "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
+                        + self._manual_source_lines(hits)
+                    ),
+                    source="system",
+                    session=self._safe_session(session),
+                    quick_replies=self._base_quick_replies(session),
+                    abstained=True,
+                    abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
+                )
+            # Never pass PRELIMINARY/UNVERIFIED excerpts into an executable
+            # procedure answer, even when they rank above a verified excerpt.
+            hits = verified_hits
 
-        if self.chat is None or self._is_restricted_manual_rag_query(query):
+        answerable_categories = {
+            "repair", "removal", "installation", "maintenance",
+            "diagnostics", "failure", "safety",
+        }
+        allow_question_scoped_generation = bool(categories.intersection(answerable_categories))
+        if self.chat is None or (
+            self._is_restricted_manual_rag_query(query)
+            and not allow_question_scoped_generation
+        ):
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
@@ -1116,57 +1165,62 @@ class ChatService:
         if not session.part_confirmed:
             return self._component_confirmation_required(session)
 
-        claim_reply = self._structured_claim_reply(message, session)
-        if claim_reply is not None:
-            return claim_reply
-
         categories = self._question_categories(message)
         record = self._record(session)
         if record is None:
             return self._needs_component_context(session, message)
 
-        if "identification" in categories:
-            status = "VERIFIED" if self.kb.data_status_for(record.part_number) == "verified" else "UNVERIFIED"
-            return ChatResponse(
-                message_ar=(
-                    f"اسم المكوّن في سجل قاعدة المعرفة: {record.arabic_name} "
-                    f"({record.english_name}).\nرقم القطعة: {record.part_number}.\n"
-                    f"حالة دليل الهوية: {status}.\n"
-                    "هذا يصف سجل المعرفة المتاح ولا يثبت التوافق مع معدة أخرى."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=status != "VERIFIED",
-                abstention_reason_ar="سجل الهوية غير موثق من مصدر OEM." if status != "VERIFIED" else None,
-            )
+        claim_reply = self._structured_claim_reply(message, session)
+        if "identification" in categories and claim_reply is not None:
+            return claim_reply
+
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
+        if categories.intersection(procedure_categories) and self.assistant.guard.procedure_is_verified(record):
+            if record.safety.loto_required and not session.loto_confirmed:
+                session.state = SessionState.AWAITING_LOTO
+                self.store.audit(
+                    session,
+                    "safety_information_requested",
+                    f"طلب المستخدم معلومات إجراء/سلامة للقطعة {record.part_number}؛ عُرضت بوابة السلامة قبل الإجراء.",
+                )
+            gate_reply = self._procedure_gate_reply(session, record)
+            if gate_reply is not None:
+                return gate_reply
+
+        if self.settings.manual_search_available:
+            manual_reply = await self._manual_search_reply(session, message)
+            # Source-bearing manual results (including NOT FOUND with
+            # unverified evidence) remain authoritative for this question.
+            if (
+                not manual_reply.abstained
+                or "المراجع:" in manual_reply.message_ar
+                or "المصادر التي طابقت نطاق السؤال:" in manual_reply.message_ar
+                or claim_reply is None
+            ):
+                return manual_reply
+            return claim_reply
+
+        if claim_reply is not None:
+            return claim_reply
 
         preliminary = self._preliminary_component_reply(message, session)
         if preliminary is not None:
             return preliminary
 
-        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
-        if categories.intersection(procedure_categories):
-            gate_reply = self._procedure_gate_reply(session, record)
-            if gate_reply is not None:
-                return gate_reply
-
-        if not self.settings.manual_search_available:
-            missing_categories = self._missing_category_labels(categories)
-            missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
-            return ChatResponse(
-                message_ar=(
-                    f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
-                    "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
-                    "ولا أقدّم قيمًا أو إجراءات غير موثقة."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
-            )
-        return await self._manual_search_reply(session, message)
+        missing_categories = self._missing_category_labels(categories)
+        missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
+        return ChatResponse(
+            message_ar=(
+                f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
+                "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
+                "ولا أقدّم قيمًا أو إجراءات غير موثقة."
+            ),
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=True,
+            abstention_reason_ar="لا توجد أدلة قابلة للاسترجاع لهذا النطاق في الطلب الحالي.",
+        )
 
     def _structured_claim_reply(
         self, message: str, session: Session | None
@@ -1204,7 +1258,7 @@ class ChatService:
             + format_claim_answer(data, message)
         )
         operational = bool(relevant.intersection({
-            "specifications", "diagnostics", "repair", "removal",
+            "specifications", "diagnostics", "failure", "repair", "removal",
             "installation", "maintenance", "safety",
         }))
         if operational:
@@ -1491,8 +1545,10 @@ class ChatService:
         return quick
 
     def _session_quick_replies(self, response) -> list[str]:
+        if response.identified_component is not None and response.identified_component.confirmed and response.state == SessionState.IDENTIFIED:
+            return ["ما وظيفة هذا المكوّن؟", "كيف أشخّص عطلًا؟", "ما مواصفاته الفنية؟", "كيف أصلحه؟"]
         if response.identified_component is not None and not response.procedure_available:
-            return ["تحذيرات السلامة", "راجع حالة اعتماد المصدر", "اعرض القطع"]
+            return ["ما معلومات الدليل المتاحة؟", "راجع حالة اعتماد المصدر", "اعرض القطع"]
         if response.state == SessionState.AWAITING_LOTO:
             return ["تحذيرات السلامة", "كيف أكمل العزل؟", "اعرض القطع"]
         if response.state in (SessionState.READY, SessionState.IN_PROGRESS):

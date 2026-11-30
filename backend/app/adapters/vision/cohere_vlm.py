@@ -11,13 +11,16 @@ from app.knowledge.loader import KnowledgeBase
 SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية. حلّل الصورة فقط لتحديد المكوّن وقراءة علامات تعريفه.
 قواعد صارمة:
 1. اقرأ رقم القطعة والشركة والكتابات الظاهرة حرفيًا إن أمكن؛ لا تكمل المحارف غير المقروءة بالتخمين.
-2. اختر part_number فقط من قائمة المرشحين، ولا تستنتج الرقم من الشكل وحده.
-3. إذا لم تدعم العلامات المرئية أو الأدلة الواضحة مطابقة مرشح، أعد part_number كسلسلة فارغة وconfidence=0.
-4. افصل بين OCR المرئي وبين سجل قاعدة المعرفة؛ OCR وحده لا يثبت التوافق أو الاعتماد.
-5. أعد JSON واحدًا فقط. لا تكتب تقريرًا بصريًا ولا تصف تفاصيل لا تخدم التعرف.
-6. visible_markings يحتوي نصوصًا وأرقامًا مقروءة فعلًا، وobserved_part_number الرقم المقروء حرفيًا أو سلسلة فارغة.
-7. manufacturer اسم الشركة المقروء على الملصق إن ظهر، وإلا سلسلة فارغة.
-8. bounding_box إحداثيات نسبية من 0 إلى 1 أو [] عند عدم اليقين."""
+2. لا تضع part_number إلا عند وجود دليل تعريف قوي، مثل رقم مطابق مقروء حرفيًا أو علامة تعريف واضحة.
+3. عند غياب الدليل الحاسم، لا تخمّن هوية نهائية: أعد part_number كسلسلة فارغة.
+4. في candidate_part_numbers أعد حتى ثلاثة أرقام من قائمة المرشحين فقط، مرتبة حسب التشابه المرئي المدعوم (بنية الجسم، الموصلات، المنافذ، مواضع العلامات) مع النصوص المقروءة. هذه ترشيحات أولية وليست إثبات هوية.
+5. إذا كانت الصورة لا تسمح حتى بترشيح معقول، أعد candidate_part_numbers فارغة.
+6. لا تستنتج وظيفة المكوّن أو توافقه من الشكل، ولا تحول التشابه البصري إلى تأكيد.
+7. افصل بين OCR المرئي وبين سجل قاعدة المعرفة؛ OCR وحده لا يثبت التوافق أو الاعتماد.
+8. أعد JSON واحدًا فقط. لا تكتب تقريرًا بصريًا ولا تصف تفاصيل لا تخدم التعرف.
+9. visible_markings يحتوي نصوصًا وأرقامًا مقروءة فعلًا، وobserved_part_number الرقم المقروء حرفيًا أو سلسلة فارغة.
+10. manufacturer اسم الشركة المقروء على الملصق إن ظهر، وإلا سلسلة فارغة.
+11. bounding_box إحداثيات نسبية من 0 إلى 1 أو [] عند عدم اليقين."""
 
 RESPONSE_SCHEMA = {
     "type": "object",
@@ -39,6 +42,11 @@ RESPONSE_SCHEMA = {
         "observed_part_number": {"type": "string"},
         "manufacturer": {"type": "string"},
         "visible_markings": {"type": "array", "items": {"type": "string"}},
+        "candidate_part_numbers": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Up to three preliminary candidates selected only from the supplied catalog.",
+        },
     },
     "required": ["part_number", "confidence", "bounding_box", "label"],
     "additionalProperties": False,
@@ -92,7 +100,7 @@ class CohereVisionAdapter:
             f"سياق المعدة: {equipment_model or 'غير محدد؛ ابحث في جميع المرشحين'}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
             f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اقرأ الوسم ورقم القطعة أولًا. اختر سجلًا فقط إذا دعمت العلامات المرئية المطابقة؛ وإلا أعد part_number فارغًا."
+            "اقرأ الوسم أولًا. إذا لم تكف الأدلة لتأكيد سجل، اترك part_number فارغًا لكن أعد حتى ثلاثة candidate_part_numbers من القائمة كترشيحات أولية عند وجود تشابه مرئي معقول. لا تخترع أرقامًا."
         )
 
         image_url = image_base64
@@ -156,6 +164,16 @@ class CohereVisionAdapter:
         visible_markings = tuple(
             item.strip() for item in raw_markings if isinstance(item, str) and item.strip()
         ) if isinstance(raw_markings, list) else ()
+        allowed = {c.part_number.upper() for c in candidates}
+        raw_candidates = parsed.get("candidate_part_numbers")
+        candidate_part_numbers = tuple(
+            dict.fromkeys(
+                str(item).strip().upper()
+                for item in raw_candidates
+                if isinstance(item, str) and str(item).strip().upper() in allowed
+            )
+        )[:3] if isinstance(raw_candidates, list) else ()
+
         if not part_number:
             return VisionResult(
                 part_number=None,
@@ -165,9 +183,10 @@ class CohereVisionAdapter:
                 observed_part_number=observed_part_number,
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
+                candidate_part_numbers=candidate_part_numbers,
             )
 
-        allowed = {c.part_number.upper() for c in candidates}
+
         if part_number.upper() not in allowed:
             return VisionResult(
                 part_number=None,
@@ -177,6 +196,7 @@ class CohereVisionAdapter:
                 observed_part_number=observed_part_number,
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
+                candidate_part_numbers=candidate_part_numbers,
             )
 
         label = parsed.get("label")
@@ -189,6 +209,7 @@ class CohereVisionAdapter:
             observed_part_number=observed_part_number,
             manufacturer=manufacturer,
             visible_markings=visible_markings,
+            candidate_part_numbers=candidate_part_numbers,
         )
 
 

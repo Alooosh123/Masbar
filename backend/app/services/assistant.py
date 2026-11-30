@@ -268,28 +268,20 @@ class AssistantService:
         if session.part_confirmed:
             return self._build_response(
                 session,
-                message="تم تأكيد القطعة مسبقًا. تابع مراجعة تحذيرات السلامة المعتمدة.",
+                message="تم تأكيد هوية المكوّن مسبقًا. ما الذي تريد معرفته عنه؟ سأبحث حسب سؤالك فقط.",
             )
 
         session.part_confirmed = True
         session.loto_confirmed = False
         session.confirmed_items.clear()
-        if self.guard.procedure_is_verified(record):
-            session.state = (
-                SessionState.AWAITING_LOTO
-                if record.safety.loto_required
-                else SessionState.READY
-            )
-            message = (
-                "أكدت اختيار القطعة. راجع تحذيرات السلامة والعزل المعتمدة أولًا؛ "
-                "لن تظهر الخطوات قبل استيفاء بوابة السلامة."
-            )
-        else:
-            session.state = SessionState.IDENTIFIED
-            message = (
-                "تم تأكيد اسم القطعة، لكن بيانات الدليل والسلامة لهذه القطعة غير معتمدة؛ "
-                "ستبقى تعليمات الصيانة محجوبة."
-            )
+        # Confirmation records the technician's identity check only. It must
+        # not start a maintenance procedure or emit step 1 automatically.
+        # Procedure/LOTO retrieval begins only after the technician asks for it.
+        session.state = SessionState.IDENTIFIED
+        message = (
+            f"تم تأكيد هوية المكوّن {record.arabic_name} ({record.part_number}). "
+            "ما الذي تريد معرفته عنه؟ اكتب سؤالك، وسأبحث في الأدلة المطابقة عن المعلومة المطلوبة فقط."
+        )
         self.store.audit(
             session,
             "part_confirmed",
@@ -853,6 +845,7 @@ class AssistantService:
                     observed_part_number=result.observed_part_number,
                     manufacturer=result.manufacturer,
                     visible_markings=result.visible_markings,
+                    candidate_part_numbers=result.candidate_part_numbers,
                 )
 
         target_equipment = (
@@ -875,6 +868,22 @@ class AssistantService:
             ),
             identification_source_override=source,
         )
+        if response.identified_component is None:
+            candidate_records = [
+                self.kb.get_component(part_number)
+                for part_number in (result.candidate_part_numbers or (record.part_number,))
+            ]
+            response.retrieval_candidates = [
+                self._candidate(
+                    RetrievalHit(
+                        record=candidate_record,
+                        score=0.0,
+                        reasons=("vision_preliminary_candidate",),
+                    )
+                )
+                for candidate_record in candidate_records
+                if candidate_record is not None
+            ][:3]
         return response, result
 
     async def _run_vision(

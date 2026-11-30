@@ -147,8 +147,10 @@ def test_identify_by_part_number_from_chat(client):
     assert body["session"]["safety_lockout"] is None
     confirmed = _confirm_part(client, session_id)
     assert confirmed["identified_component"]["confirmed"] is True
+    assert confirmed["state"] == "IDENTIFIED"
+    assert confirmed["current_step"] is None
     assert confirmed["safety_lockout"]["source_status"] == "unverified"
-    assert confirmed["safety_lockout"]["checklist"] == []
+    assert "ما الذي تريد معرفته" in confirmed["assistant_message_ar"]
 
 
 def test_unverified_torque_and_loto_are_blocked_in_chat(client):
@@ -159,6 +161,8 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
     assert identified["session"]["procedure_available"] is False
     assert identified["session"]["safety_lockout"] is None
     confirmed = _confirm_part(client, session_id)
+    assert confirmed["state"] == "IDENTIFIED"
+    assert confirmed["current_step"] is None
     assert confirmed["safety_lockout"]["checklist"] == []
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
@@ -602,3 +606,92 @@ def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(cl
     assert "DEMO-S7-CTC-01" in library.search_args["component_terms"]
     assert evidence_chat.calls[0]["history"] == []
     assert "UNVERIFIED" in evidence_chat.calls[0]["manual_context"]
+
+
+def test_image_without_exact_match_returns_preliminary_catalog_candidates(client, monkeypatch):
+    from app.adapters.vision.base import VisionResult
+
+    service = get_chat_service()
+
+    async def candidate_only(*args, **kwargs):
+        return None, VisionResult(
+            part_number=None,
+            confidence=0.61,
+            provider="cohere:test-model",
+            error="no_match",
+            observed_part_number="312-56?0",
+            manufacturer="Caterpillar",
+            visible_markings=("Caterpillar", "312-56?0"),
+            candidate_part_numbers=("312-5620",),
+        )
+
+    monkeypatch.setattr(service.assistant, "identify_from_image", candidate_only)
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+
+    assert body["source"] == "vision"
+    assert body["abstained"] is False
+    assert body["session"] is None
+    assert [item["part_number"] for item in body["components"]] == ["312-5620"]
+    assert "ترشيحات أولية" in body["message_ar"]
+    assert "تحديدًا مؤكدًا" in body["message_ar"]
+
+
+def test_verified_manual_repair_can_be_retrieved_when_catalog_record_is_preliminary(client, monkeypatch):
+    from app.adapters.chat.cohere_chat import ChatReply
+    from app.deps import get_chat_service, get_manual_library
+    from app.knowledge.manual_index import ManualSearchHit
+
+    class VerifiedLibrary:
+        documents = [object()]
+
+        def search(self, query, equipment_model=None, limit=5, component_terms=None):
+            assert "312-5620" in component_terms
+            return [ManualSearchHit(
+                document_id="caterpillar-service",
+                title="Caterpillar Engine Service Manual",
+                manufacturer="Caterpillar",
+                document_number="OEM-SERVICE",
+                revision="current",
+                pdf_page_index=20,
+                pdf_page_number=21,
+                printed_page_number=21,
+                section_title="Component repair",
+                excerpt="The manual documents the component-specific repair procedure.",
+                source_url="https://www.cat.com/",
+                score=0.96,
+                record_id="verified-repair-001",
+                source_type="oem_manual",
+                verification_status="VERIFIED",
+                verification_notes="Reviewed against the matching OEM manual.",
+            )]
+
+    class EvidenceChat:
+        def __init__(self):
+            self.calls = []
+
+        async def reply(self, message, history=None, context=None, image_base64=None, describe=False, manual_context=None):
+            self.calls.append({"message": message, "manual_context": manual_context})
+            return ChatReply(
+                text="يوثق دليل الشركة إجراء الإصلاح الخاص بالمكوّن [S1].",
+                provider="fake",
+            )
+
+    service = get_chat_service()
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
+    library = VerifiedLibrary()
+    fake_loader = lambda: library
+    fake_loader.cache_clear = get_manual_library.cache_clear
+    monkeypatch.setattr("app.deps.get_manual_library", fake_loader)
+    evidence_chat = EvidenceChat()
+    monkeypatch.setattr(service, "chat", evidence_chat)
+
+    session_id = _identified_3125620_session(client)
+    body = _chat(client, "How do I repair this component?", session_id=session_id)
+
+    assert body["source"] == "general"
+    assert body["abstained"] is False
+    assert "الإصلاح الخاص بالمكوّن" in body["message_ar"]
+    assert "VERIFIED" in body["message_ar"]
+    assert evidence_chat.calls
+    assert "VERIFIED" in evidence_chat.calls[0]["manual_context"]
