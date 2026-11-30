@@ -281,6 +281,12 @@ class ChatService:
                 )
             return await self._manual_search_reply(session, message)
 
+        if any(
+            term_in_text(normalize_arabic(message), term)
+            for term in ("تم العزل", "اكملت العزل", "أكملت العزل", "loto complete", "confirm loto")
+        ):
+            return self._grounded_reply(session, message)
+
         # Component-specific questions use the active component and only the
         # evidence category requested by the user.
         if self._is_component_technical_question(message):
