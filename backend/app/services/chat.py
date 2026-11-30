@@ -294,8 +294,8 @@ class ChatService:
 
         # Component-specific questions use the active component and only the
         # evidence category requested by the user.
-        if self._is_component_technical_question(message):
-            categories = self._question_categories(message)
+        categories = self._question_categories(message)
+        if categories
             if session is not None and session.part_number:
                 return await self._question_driven_reply(session, message)
             mentioned_part = self._find_part(message)
@@ -693,7 +693,7 @@ class ChatService:
             return self._system_reply("اكتب السؤال الفني الذي تريد البحث عنه.", session)
 
         categories = self._question_categories(query)
-        procedure_categories = {"repair", "removal", "installation", "maintenance"}
+        procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         if categories.intersection(procedure_categories):
             if session is None or session.part_number is None:
                 return self._needs_component_context(session, query)
@@ -960,13 +960,23 @@ class ChatService:
     def _manual_snippets_reply(
         self, session: Session | None, query: str, hits
     ) -> ChatResponse:
+        restricted = self._is_restricted_manual_rag_query(query)
+        source_text = self._manual_source_lines(hits)
+        if not restricted:
+            excerpts = [
+                f"المقتطف الداعم [S{index}]: {sanitize_user_facing_text(hit.excerpt)}"
+                for index, hit in enumerate(hits, start=1)
+                if sanitize_user_facing_text(hit.excerpt)
+            ]
+            if excerpts:
+                source_text += "\\n" + "\\n".join(excerpts)
         return ChatResponse(
             message_ar=(
                 "تعذر إنشاء إجابة فنية موثوقة من المقاطع المسترجعة. "
                 "لن أعرض سجلات الاسترجاع الخام أو أستنتج منها خطوات. "
                 "لا تنفذ خطوة صيانة أو تستخدم قيمة عزم اعتماداً على هذه المراجع وحدها.\n\n"
                 "المصادر التي طابقت نطاق السؤال:\n"
-                + self._manual_source_lines(hits)
+                + source_text
             ),
             source="system",
             session=self._safe_session(session),
@@ -974,6 +984,22 @@ class ChatService:
             abstained=True,
             abstention_reason_ar="تعذر توليد إجابة مرتبطة بالمصادر دون تجاوز قواعد الأدلة.",
         )
+
+    def _missing_category_labels(self, categories: set[str]) -> list[str]:
+        labels = {
+            "repair": "إجراءات الإصلاح",
+            "removal": "إجراءات الفك",
+            "installation": "إجراءات التركيب والتحقق بعده",
+            "diagnostics": "خطوات التشخيص والاختبارات",
+            "failure": "أسباب الأعطال وأعراضها",
+            "specifications": "المواصفات الفنية والقيم",
+            "maintenance": "متطلبات الصيانة وفتراتها",
+            "compatibility": "تطبيقات التوافق ومجالات الأرقام التسلسلية",
+            "safety": "تحذيرات السلامة الخاصة بالمكوّن",
+            "inspection": "متطلبات الفحص",
+            "function": "وصف الوظيفة",
+        }
+        return [labels[key] for key in sorted(categories) if key in labels]
 
     def _component_confirmation_required(self, session: Session) -> ChatResponse:
         record = self._record(session)
@@ -1121,11 +1147,13 @@ class ChatService:
                 return gate_reply
 
         if not self.settings.manual_search_available:
+            missing_categories = self._missing_category_labels(categories)
+            missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
             return ChatResponse(
                 message_ar=(
-                    "لم أقدّم إجابة فنية لأن البحث في كتيبات OEM غير متاح ضمن إعدادات الوصول الحالية، "
-                    "وسجل هذا المكوّن لا يحتوي على دليل موثق كافٍ لهذا السؤال. "
-                    "أعد المحاولة بعد إتاحة البحث المصرّح به أو توفير دليل OEM مطابق."
+                    f"NOT FOUND — لم تُعثر على {missing_text} موثقة للمكوّن {record.part_number} "
+                    "في الوثائق المتاحة ضمن صلاحيات البحث الحالية. لا أستخدم بيانات مكوّن مشابه "
+                    "ولا أقدّم قيمًا أو إجراءات غير موثقة."
                 ),
                 source="system",
                 session=self._safe_session(session),
@@ -1166,7 +1194,10 @@ class ChatService:
                 abstention_reason_ar="سجل التحقق مفقود أو غير صالح؛ لا يمكن الاعتماد على بيانات بديلة.",
             )
 
-        message_ar = format_claim_answer(data, message)
+        message_ar = (
+            f"السؤال مرتبط بالمكوّن {record.part_number}.\n"
+            + format_claim_answer(data, message)
+        )
         operational = bool(relevant.intersection({
             "specifications", "diagnostics", "repair", "removal",
             "installation", "maintenance", "safety",
