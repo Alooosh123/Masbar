@@ -415,18 +415,15 @@ class ManualLibrary:
                 continue
             chunk_terms = _terms(chunk.text)
             if component_terms:
-                normalized_chunk = normalize_arabic(chunk.text).lower()
-                normalized_metadata = normalize_arabic(
+                metadata_terms = _terms(
                     " ".join([document.title, document.manufacturer, *document.model_codes])
-                ).lower()
+                )
                 identifiers = [
                     term for term in _terms(" ".join(component_terms))
                     if len(term) >= 3
                 ]
                 if not identifiers or not any(
-                    term in chunk_terms
-                    or term in normalized_chunk
-                    or term in normalized_metadata
+                    term in chunk_terms or term in metadata_terms
                     for term in identifiers
                 ):
                     continue
