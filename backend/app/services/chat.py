@@ -964,12 +964,12 @@ class ChatService:
         source_text = self._manual_source_lines(hits)
         if not restricted:
             excerpts = [
-                f"المقتطف الداعم [S{index}]: {sanitize_user_facing_text(hit.excerpt)}"
+                f"المقتطف: [S{index}] {sanitize_user_facing_text(hit.excerpt)}"
                 for index, hit in enumerate(hits, start=1)
                 if sanitize_user_facing_text(hit.excerpt)
             ]
             if excerpts:
-                source_text += "\\n" + "\\n".join(excerpts)
+                source_text += "\n" + "\n".join(excerpts)
         return ChatResponse(
             message_ar=(
                 "تعذر إنشاء إجابة فنية موثوقة من المقاطع المسترجعة. "
