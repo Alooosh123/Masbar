@@ -18,6 +18,7 @@ from app.domain.api_models import (
 from app.domain.enums import SessionState
 from app.domain.kb import ComponentRecord
 from app.knowledge.loader import KnowledgeBase
+from app.knowledge.claim_validation import TARGET_PART, format_claim_answer, load_claims
 from app.safety.guard import SafetyViolation
 from app.safety.output import sanitize_user_facing_text
 from app.services.assistant import AssistantService
