@@ -274,22 +274,14 @@ class AssistantService:
         session.part_confirmed = True
         session.loto_confirmed = False
         session.confirmed_items.clear()
-        if self.guard.procedure_is_verified(record):
-            session.state = (
-                SessionState.AWAITING_LOTO
-                if record.safety.loto_required
-                else SessionState.READY
-            )
-            message = (
-                "أكدت اختيار القطعة. راجع تحذيرات السلامة والعزل المعتمدة أولًا؛ "
-                "لن تظهر الخطوات قبل استيفاء بوابة السلامة."
-            )
-        else:
-            session.state = SessionState.IDENTIFIED
-            message = (
-                "تم تأكيد اسم القطعة، لكن بيانات الدليل والسلامة لهذه القطعة غير معتمدة؛ "
-                "ستبقى تعليمات الصيانة محجوبة."
-            )
+        # Confirmation records the technician's identity check only. It must
+        # not start a maintenance procedure or emit step 1 automatically.
+        # Procedure/LOTO retrieval begins only after the technician asks for it.
+        session.state = SessionState.IDENTIFIED
+        message = (
+            f"تم تأكيد هوية المكوّن {record.arabic_name} ({record.part_number}). "
+            "ما الذي تريد معرفته عنه؟ اكتب سؤالك، وسأبحث في الأدلة المطابقة عن المعلومة المطلوبة فقط."
+        )
         self.store.audit(
             session,
             "part_confirmed",
