@@ -234,7 +234,7 @@ class ChatService:
             return ChatResponse(
                 message_ar=(
                     "فتحت الكاميرا داخل المحادثة. وجّهها نحو القطعة، ثم اختر "
-                    "«التقاط ووصف» لوصف عام، أو «التقاط وتحديد» للتحقق من قاعدة المعرفة."
+                    "«التقاط صورة» لقراءة رقم القطعة ومطابقتها مع قاعدة المعرفة."
                 ),
                 source="system",
                 action="open_camera",
@@ -281,28 +281,17 @@ class ChatService:
                 )
             return await self._manual_search_reply(session, message)
 
-        # Maintenance questions that are not handled by deterministic safety
-        # commands must use the approved manual index, never general chat.
-        if self._is_maintenance_query(message) and not self._needs_grounded_answer(message):
-            if self._is_symptom_query(message):
-                equipment = self.assistant.list_equipment()
-                return ChatResponse(
-                    message_ar=(
-                        "هذا يبدو سؤال تشخيص عطل أو حالة تشغيل. لا أقدّم تشخيصًا تخمينيًا؛ "
-                        "اختر المعدة وأرسل صورة/بيانات الحالة حتى نستخدم الأدلة المناسبة."
-                    ),
-                    source="system",
-                    equipment=equipment if session is None else [],
-                    session=self._safe_session(session),
-                    quick_replies=self._equipment_quick_replies(equipment) if session is None else self._base_quick_replies(session),
-                    abstained=True,
-                    abstention_reason_ar="يلزم تحديد المعدة وتوفير أدلة موثوقة قبل تشخيص الحالة.",
-                )
-            if self.settings.manual_search_available and session is not None:
-                return await self._manual_search_reply(session, message)
-            # Conceptual/non-operational questions can be answered by the AI.
-            # Fault diagnosis, procedures, torque, part numbers and LOTO remain
-            # routed through the verified evidence gate below.
+        # Component-specific questions use the active component and only the
+        # evidence category requested by the user.
+        if self._is_component_technical_question(message):
+            if session is not None and session.part_number:
+                return await self._question_driven_reply(session, message)
+            mentioned_part = self._find_part(message)
+            if mentioned_part is not None:
+                claim_reply = self._structured_claim_reply(message, None)
+                if claim_reply is not None:
+                    return claim_reply
+            return self._needs_component_context(session, message)
 
         # Safety-critical deterministic commands continue through the existing
         # verified knowledge/safety gate.
