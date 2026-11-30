@@ -730,8 +730,9 @@ class ChatService:
                 *(part.name_ar for part in record.related_parts),
             ]
         equipment_model = session.equipment_model if session is not None else None
+        retrieval_query = self._expand_question_query(query, categories)
         hits = library.search(
-            query,
+            retrieval_query,
             equipment_model=equipment_model,
             limit=6,
             component_terms=component_terms,
@@ -1001,6 +1002,28 @@ class ChatService:
             abstained=True,
             abstention_reason_ar="لا يوجد سياق مكوّن محدد يمكن ربط السؤال به.",
         )
+
+    def _expand_question_query(self, query: str, categories: set[str]) -> str:
+        expansions = {
+            "function": ("function", "purpose", "operation"),
+            "repair": ("repair", "overhaul", "service procedure"),
+            "removal": ("removal", "disassembly", "dismantling"),
+            "installation": ("installation", "assembly", "replacement", "post-installation checks"),
+            "diagnostics": ("diagnostic", "troubleshooting", "test", "fault code"),
+            "failure": ("failure mode", "symptom", "cause"),
+            "inspection": ("inspection", "visual check", "condition check"),
+            "specifications": ("voltage", "resistance", "pressure", "dimensions", "pinout", "ratings"),
+            "maintenance": ("maintenance", "service interval", "inspection interval"),
+            "compatibility": ("application", "equipment model", "engine model", "serial number range"),
+            "safety": ("safety warning", "hazard", "pressure release", "electrical isolation"),
+        }
+        scoped_terms = [
+            term
+            for category, terms in expansions.items()
+            if category in categories
+            for term in terms
+        ]
+        return " ".join([query, *scoped_terms])
 
     def _question_categories(self, message: str) -> set[str]:
         normalized = normalize_arabic(message)
