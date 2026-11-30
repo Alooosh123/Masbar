@@ -712,11 +712,11 @@ class ChatService:
         from app.deps import get_manual_library
 
         patterns = (
-            r"ابحث\\s+في\\s+الكتيبات?\\s+(?:عن|حول)\\s+",
-            r"ابحث\\s+في\\s+الدليل\\s+(?:عن|حول)\\s+",
-            r"ابحث\\s+بالكتيب\\s+(?:عن|حول)\\s+",
-            r"(?:اسأل|اسال)\\s+(?:في\\s+)?الكتيبات?\\s+(?:عن|حول)\\s+",
-            r"(?:search|find|ask)\\s+(?:in\\s+)?manuals?\\s+(?:for|about)\\s+",
+            r"ابحث\s+في\s+الكتيبات?\s+(?:عن|حول)\s+",
+            r"ابحث\s+في\s+الدليل\s+(?:عن|حول)\s+",
+            r"ابحث\s+بالكتيب\s+(?:عن|حول)\s+",
+            r"(?:اسأل|اسال)\s+(?:في\s+)?الكتيبات?\s+(?:عن|حول)\s+",
+            r"(?:search|find|ask)\s+(?:in\s+)?manuals?\s+(?:for|about)\s+",
         )
         query = message
         for pattern in patterns:
@@ -806,7 +806,7 @@ class ChatService:
         safe_text = sanitize_user_facing_text(reply.text)
         if safe_text:
             safe_text = re.sub(
-                r"\\[S(\\d+)\\]",
+                r"\[S(\d+)\]",
                 lambda match: match.group(0)
                 if 1 <= int(match.group(1)) <= len(hits)
                 else "",
@@ -826,11 +826,11 @@ class ChatService:
         sources = self._manual_source_lines(hits)
         unverified = any(hit.verification_status != "VERIFIED" for hit in hits)
         suffix = (
-            "\\n\\nتنبيه: بعض الأدلة المسترجعة غير متحقق منها؛ لا تستخدمها وحدها لتنفيذ صيانة."
+            "\n\nتنبيه: بعض الأدلة المسترجعة غير متحقق منها؛ لا تستخدمها وحدها لتنفيذ صيانة."
             if unverified else ""
         )
         return ChatResponse(
-            message_ar=f"{safe_text}\\n\\nالمراجع:\\n{sources}{suffix}",
+            message_ar=f"{safe_text}\n\nالمراجع:\n{sources}{suffix}",
             source="general",
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
