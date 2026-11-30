@@ -536,7 +536,7 @@ def test_flow_h_missing_verified_procedure_never_uses_similar_component(client):
 
 def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(client, monkeypatch):
     from app.adapters.chat.cohere_chat import ChatReply
-    from app.deps import get_chat_service
+    from app.deps import get_chat_service, get_manual_library
     from app.knowledge.manual_index import ManualSearchHit
 
     class FakeLibrary:
@@ -584,7 +584,9 @@ def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(cl
     monkeypatch.setattr(service.settings, "environment", "test")
     library = FakeLibrary()
     evidence_chat = EvidenceChat()
-    monkeypatch.setattr("app.deps.get_manual_library", lambda: library)
+    fake_loader = lambda: library
+    fake_loader.cache_clear = get_manual_library.cache_clear
+    monkeypatch.setattr("app.deps.get_manual_library", fake_loader)
     monkeypatch.setattr(service, "chat", evidence_chat)
 
     start = _chat(client, "ابدأ جلسة على Siemens S7-1200")
