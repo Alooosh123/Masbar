@@ -1176,6 +1176,13 @@ class ChatService:
 
         procedure_categories = {"repair", "removal", "installation", "maintenance", "safety"}
         if categories.intersection(procedure_categories) and self.assistant.guard.procedure_is_verified(record):
+            if record.safety.loto_required and not session.loto_confirmed:
+                session.state = SessionState.AWAITING_LOTO
+                self.store.audit(
+                    session,
+                    "safety_information_requested",
+                    f"طلب المستخدم معلومات إجراء/سلامة للقطعة {record.part_number}؛ عُرضت بوابة السلامة قبل الإجراء.",
+                )
             gate_reply = self._procedure_gate_reply(session, record)
             if gate_reply is not None:
                 return gate_reply
