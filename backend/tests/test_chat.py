@@ -161,7 +161,7 @@ def test_unverified_torque_and_loto_are_blocked_in_chat(client):
 
     blocked = _chat(client, "كم العزم؟", session_id=session_id)
     assert blocked["session"]["state"] == "IDENTIFIED"
-    assert "لا أستطيع عرض عزم الشد" in blocked["message_ar"]
+    assert "NOT FOUND" in blocked["message_ar"]
     assert "45" not in blocked["message_ar"]
 
     loto = client.post(
@@ -322,7 +322,8 @@ def test_unverified_part_number_is_not_presented_as_oem_citation(client):
     body = _chat(client, "ما رقم القطعة؟", session_id=session_id)
     assert body["abstained"] is True
     assert "SENR9834-08" not in body["message_ar"]
-    assert "تجريبي" in body["message_ar"]
+    assert "PRELIMINARY" in body["message_ar"]
+    assert "Solenoid / Pump Solenoid Valve" in body["message_ar"]
 
 
 def test_general_questions_are_answered_by_configured_chat_provider(client, monkeypatch):
@@ -372,39 +373,52 @@ def test_image_identification_does_not_depend_on_general_chat_provider(client, m
     assert not body["abstained"]
 
 
-def test_3125620_function_question_uses_preliminary_knowledge(client, monkeypatch):
+def test_3125620_function_question_uses_preliminary_knowledge_after_confirmation(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "What is the function of component 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "What is the function of this component?", session_id=session_id)
     assert body["source"] == "system"
-    assert "لم تُتحقق بعد" in body["message_ar"]
+    assert "حالة الدليل: PRELIMINARY" in body["message_ar"]
     assert "IVA" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_symptom_question_does_not_invent_failures(client, monkeypatch):
+def test_3125620_symptom_question_returns_not_found_without_inventing_failures(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "What symptoms could indicate a problem with 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "What symptoms could indicate a problem with this component?", session_id=session_id)
     assert body["source"] == "system"
-    assert "لا توجد أعراض" in body["message_ar"]
-    assert "لا يثبت" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Diagnostics / resistance values" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_initial_inspection_returns_noninvasive_checks(client, monkeypatch):
+def test_3125620_initial_inspection_returns_preliminary_noninvasive_checks(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "How can I perform an initial inspection of 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "How can I perform an initial inspection of this component?", session_id=session_id)
     assert body["source"] == "system"
+    assert "PRELIMINARY" in body["message_ar"]
     assert "دون فك" in body["message_ar"]
     assert "رقم ترتيب المحرك" in body["message_ar"]
     assert fake.calls == []
 
 
-def test_3125620_removal_and_replacement_are_blocked(client, monkeypatch):
+def test_3125620_removal_and_replacement_return_not_found(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
-    body = _chat(client, "How do I remove and replace 312-5620?")
+    identified = _chat(client, "حدد القطعة 312-5620")
+    session_id = identified["session"]["session_id"]
+    _confirm_part(client, session_id)
+    body = _chat(client, "How do I remove and replace this component?", session_id=session_id)
     assert body["abstained"] is True
-    assert "لا توجد خطوات إزالة أو تركيب" in body["message_ar"]
-    assert "لا تبدأ الفك" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "لا تبدأ الصيانة" in body["message_ar"]
     assert fake.calls == []
 
 
@@ -412,6 +426,7 @@ def test_3125620_torque_specification_is_not_fabricated(client, monkeypatch):
     fake = _use_fake_chat(monkeypatch)
     body = _chat(client, "What torque specification should I use for 312-5620?")
     assert body["abstained"] is True
-    assert "قاعدة المعرفة" in body["message_ar"]
+    assert "NOT FOUND" in body["message_ar"]
+    assert "Torque values" in body["message_ar"]
     assert "45" not in body["message_ar"]
     assert fake.calls == []
