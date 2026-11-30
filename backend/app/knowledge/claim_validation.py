@@ -31,39 +31,72 @@ def load_claims(path: Path = CLAIMS_PATH) -> dict[str, Any] | None:
 
 
 def format_claim_answer(data: dict[str, Any], question: str) -> str:
-    claims = data["claims"]
+    """Return only claims relevant to the current question, preserving their status."""
     q = question.casefold()
-    normalized = q.replace("c15 acert", "c15").replace("caterpillar", "cat")
-    spec_terms = ("spec", "resistance", "diagnostic", "diagnostics", "repair", "remove", "installation", "procedure", "maintenance", "torque", "عزم", "مواصفات", "مقاومه", "مقاومة", "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة", "اجراء", "إجراء")
-    app_terms = ("compat", "fitment", "application", "applies", "c15", "c6.4", "c6.6", "c9", "320d", "محرك", "يناسب", "توافق", "انطباق", "320")
-    identity_terms = ("identify", "identity", "name", "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع")
-    if any(term in normalized for term in spec_terms):
-        selected = [c for c in claims if c["type"] in {"specification", "diagnostics", "procedure", "torque"}]
-    elif any(term in normalized for term in app_terms):
-        selected = [c for c in claims if c["type"] in {"equipment_application", "engine_application", "related_part", "pump_association"}]
-    elif any(term in normalized for term in identity_terms):
-        selected = [c for c in claims if "identity" in c["type"]]
+    spec_terms = (
+        "spec", "voltage", "resistance", "pressure", "pinout", "diagnostic",
+        "repair", "remove", "installation", "procedure", "maintenance",
+        "torque", "عزم", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط",
+        "تشخيص", "فحص", "اصلاح", "إصلاح", "فك", "تركيب", "صيانة",
+        "اجراء", "إجراء", "بعد التركيب",
+    )
+    app_terms = (
+        "compat", "fitment", "application", "applies", "c15", "c6.4",
+        "c6.6", "c9", "320d", "engine", "محرك", "يناسب", "توافق",
+        "انطباق", "320",
+    )
+    identity_terms = (
+        "identify", "identity", "name", "what is", "part number",
+        "اسم", "ماهي", "ما هي", "رقم", "تعريف", "نوع", "ما هذه",
+    )
+
+    if any(term in q for term in spec_terms):
+        selected = [
+            c for c in data["claims"]
+            if c["type"] in {"specification", "diagnostics", "procedure", "torque"}
+        ]
+        scope = "المواصفات أو التشخيص أو الإجراءات"
+    elif any(term in q for term in app_terms):
+        selected = [
+            c for c in data["claims"]
+            if c["type"] in {
+                "equipment_application", "engine_application",
+                "related_part", "pump_association",
+            }
+        ]
+        scope = "التوافق والتطبيق"
+    elif any(term in q for term in identity_terms):
+        selected = [
+            c for c in data["claims"]
+            if "identity" in c["type"]
+        ]
+        scope = "هوية المكوّن"
     else:
-        selected = claims
+        selected = []
+        scope = "السؤال الحالي"
 
     status_ar = {
-        "VERIFIED": "موثّق",
-        "PRELIMINARY": "أولي — غير مؤكد",
-        "UNVERIFIED": "غير متحقق",
-        "NOT_FOUND": "غير موجود في المصادر المتاحة",
+        "VERIFIED": "VERIFIED — موثّق",
+        "PRELIMINARY": "PRELIMINARY — أولي",
+        "UNVERIFIED": "UNVERIFIED — غير متحقق",
+        "NOT_FOUND": "NOT FOUND — غير موجود في المصادر المتاحة",
+        "NOT FOUND": "NOT FOUND — غير موجود في المصادر المتاحة",
     }
-    lines = [
-        f"نتيجة التحقق المعرفي للقطعة {TARGET_PART}: {data.get('overall_status', 'CONFLICT_UNRESOLVED')}",
-        "تنبيه: يوجد تعارض في هوية القطعة؛ لا توجد هوية OEM مؤكدة. لا تستخدم هذه المعلومات لاتخاذ قرار صيانة.",
-    ]
+    lines = [f"نتيجة الأدلة للقطعة {TARGET_PART} — نطاق السؤال: {scope}."]
+    if data.get("overall_status") == "CONFLICT_UNRESOLVED" and scope == "هوية المكوّن":
+        lines.append("يوجد تعارض غير محسوم في هوية القطعة؛ لا توجد هوية OEM مؤكدة.")
     for claim in selected:
-        ref = claim.get("source_reference")
-        source = f"؛ المرجع: {ref}" if ref else "؛ لا يوجد رابط/مرجع مصدر مستقل مسجل"
-        lines.append(f"• {claim['claim']} — {status_ar[claim['status']]}{source}")
+        status = status_ar.get(claim["status"], "UNVERIFIED — غير متحقق")
+        source_type = claim.get("source_type") or "نوع المصدر غير محدد"
+        source_ref = claim.get("source_reference")
+        source = f"؛ المرجع: {source_ref}" if source_ref else "؛ لا يوجد رابط أو مرجع مستقل مسجل"
+        notes = f"؛ ملاحظة التحقق: {claim['notes']}" if claim.get("notes") else ""
+        lines.append(
+            f"• {claim['claim']} — {status}؛ نوع المصدر: {source_type}{source}{notes}"
+        )
     if not selected:
-        lines.append("لم توجد ادعاءات مطابقة لهذا النوع من السؤال.")
-    lines.extend([
-        "المتعارضون في الهوية: Fuel Injection Actuator Control Valve (السجل السابق/C15 ACERT)، Solenoid/Pump Solenoid Valve (مرشح أولي)، وC9 Common Rail Injector (ادعاء غير متحقق).",
-        "لا يجوز ترقية أي ادعاء إلى VERIFIED دون مرجع OEM مطابق ومراجعة موثقة.",
-    ])
+        lines.append("NOT FOUND — لم يُعثر على سجل يدعم هذا النوع من الأسئلة.")
+    if scope == "هوية المكوّن" and data.get("overall_status") == "CONFLICT_UNRESOLVED":
+        lines.append("لا يجوز اختيار أحد المرشحين كهوية نهائية قبل مطابقته مع مصدر OEM.")
+    lines.append("لا تُرقَّ أي معلومة إلى VERIFIED دون دليل OEM مطابق ومراجعة موثقة.")
     return "\n".join(lines)
