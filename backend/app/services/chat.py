@@ -635,58 +635,8 @@ class ChatService:
     async def _describe(
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
-        if not req.image_base64:
-            return self._system_reply(
-                "لم تصل صورة لوصفها. افتح الكاميرا والتقط صورة أولًا.", session
-            )
-        if self.chat is None:
-            return self._system_reply(
-                "خدمة وصف الصور غير مهيأة على الخادم. يمكنك استخدام أوامر الجلسة "
-                "والكاميرا، أو تحديد القطعة من قاعدة المعرفة.",
-                session,
-            )
-
-        # Image description is deliberately standalone: replaying preceding
-        # camera commands biases the model toward troubleshooting instead of
-        # describing what is actually visible in the photo.
-        reply = await self.chat.reply(
-            message=message,
-            history=[],
-            context=None,
-            image_base64=req.image_base64,
-            describe=True,
-        )
-        safe_text = sanitize_user_facing_text(reply.text)
-        if reply.error or not safe_text:
-            logger.warning(
-                "Image description unavailable or rejected: %s",
-                reply.error or "unsafe_or_invalid_output",
-            )
-            return ChatResponse(
-                message_ar=(
-                    "لم أتمكن من إنشاء وصف موثوق للصورة. لا أستطيع تأكيد هوية القطعة "
-                    "من هذا الرد؛ أعد التقاط صورة أو اختر القطعة من قاعدة البيانات."
-                ),
-                source="system",
-                session=self._safe_session(session),
-                quick_replies=["حدد القطعة في هذه الصورة", "افتح الكاميرا", "اعرض القطع"],
-                abstained=True,
-                abstention_reason_ar="تعذر التحقق من مخرجات وصف الصورة.",
-            )
-
-        quick = ["حدد القطعة في هذه الصورة", "افتح الكاميرا"]
-        if session is not None:
-            quick.extend(self._base_quick_replies(session))
-
-        return ChatResponse(
-            message_ar=(
-                f"{safe_text}\n\n"
-                "ملاحظة: هذا وصف عام للصورة وليس تحديدًا معتمدًا. "
-                "استخدم «حدد القطعة» للتحقق من قاعدة المعرفة."
-            ),
-            source="vision",
-            quick_replies=quick,
-        )
+        # Backward-compatible method name; image uploads are identification-only.
+        return await self._identify(req, session, message, from_image=True)
 
     # ------------------------------------------------------------- manual search
     def _is_manual_search(self, message: str) -> bool:
