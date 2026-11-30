@@ -258,8 +258,8 @@ def test_maintenance_question_with_session_uses_manual_retrieval(client, monkeyp
     from app.services.chat import ChatService
 
     service = get_chat_service()
-    service.settings.manual_search_enabled = True
-    service.settings.environment = "test"
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
 
     fake = _use_fake_chat(monkeypatch)
     start = _chat(client, "ابدأ جلسة على 320D")
@@ -580,8 +580,8 @@ def test_question_scoped_manual_rag_filters_by_component_and_preserves_status(cl
             return ChatReply(text="لم يثبت المقتطف قيمة محددة للجهد أو المقاومة [S1].", provider="fake")
 
     service = get_chat_service()
-    service.settings.manual_search_enabled = True
-    service.settings.environment = "test"
+    monkeypatch.setattr(service.settings, "manual_search_enabled", True)
+    monkeypatch.setattr(service.settings, "environment", "test")
     library = FakeLibrary()
     evidence_chat = EvidenceChat()
     monkeypatch.setattr("app.deps.get_manual_library", lambda: library)
