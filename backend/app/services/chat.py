@@ -291,6 +291,7 @@ class ChatService:
                 claim_reply = self._structured_claim_reply(message, None)
                 if claim_reply is not None:
                     return claim_reply
+                return await self._identify(req, session, message, from_image=False)
             return self._needs_component_context(session, message)
 
         # Safety-critical deterministic commands continue through the existing
@@ -978,12 +979,13 @@ class ChatService:
         normalized = normalize_arabic(message)
         groups = {
             "identification": ("identify", "identity", "what is this", "part number", "اسم القطعه", "ما هذه", "ماهي", "ما هي", "رقم القطعه", "تعريف"),
+            "function": ("function", "purpose", "what does it do", "وظيفه", "وظيفة", "دور المكوّن", "ماذا يفعل"),
             "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
             "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
             "installation": ("install", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
             "diagnostics": ("diagnos", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
             "failure": ("failure", "failed", "cause", "symptom", "symptoms", "سبب العطل", "اعراض", "أعراض", "فشل"),
-            "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف"),
+            "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "torque", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف", "عزم", "شد"),
             "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
             "compatibility": ("compat", "fitment", "application", "engine", "compatible", "يناسب", "توافق", "انطباق", "المحركات", "المحرك"),
             "safety": ("safety", "hazard", "warning", "loto", "lockout", "isolation", "سلامة", "تحذير", "مخاطر", "عزل"),
