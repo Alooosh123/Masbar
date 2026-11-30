@@ -1535,8 +1535,10 @@ class ChatService:
         return quick
 
     def _session_quick_replies(self, response) -> list[str]:
+        if response.identified_component is not None and response.identified_component.confirmed and response.state == SessionState.IDENTIFIED:
+            return ["ما وظيفة هذا المكوّن؟", "كيف أشخّص عطلًا؟", "ما مواصفاته الفنية؟", "كيف أصلحه؟"]
         if response.identified_component is not None and not response.procedure_available:
-            return ["تحذيرات السلامة", "راجع حالة اعتماد المصدر", "اعرض القطع"]
+            return ["ما معلومات الدليل المتاحة؟", "راجع حالة اعتماد المصدر", "اعرض القطع"]
         if response.state == SessionState.AWAITING_LOTO:
             return ["تحذيرات السلامة", "كيف أكمل العزل؟", "اعرض القطع"]
         if response.state in (SessionState.READY, SessionState.IN_PROGRESS):
