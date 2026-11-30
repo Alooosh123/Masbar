@@ -688,10 +688,11 @@ class ChatService:
             if not session.part_confirmed:
                 return self._component_confirmation_required(session)
             active_record = self._record(session)
-            if active_record is None or not self.assistant.guard.procedure_is_verified(active_record):
-                return self._grounded_reply(session, query)
-            if active_record.safety.loto_required and not session.loto_confirmed:
-                return self._grounded_reply(session, query)
+            if active_record is None:
+                return self._needs_component_context(session, query)
+            gate_reply = self._procedure_gate_reply(session, active_record)
+            if gate_reply is not None:
+                return gate_reply
 
         library = get_manual_library()
         if not library.documents:
@@ -1015,6 +1016,35 @@ class ChatService:
     def _is_component_technical_question(self, message: str) -> bool:
         return bool(self._question_categories(message))
 
+    def _procedure_gate_reply(
+        self, session: Session, record: ComponentRecord
+    ) -> ChatResponse | None:
+        if not self.assistant.guard.procedure_is_verified(record):
+            return ChatResponse(
+                message_ar=(
+                    "NOT FOUND — لا يوجد إجراء صيانة موثق بحالة VERIFIED ومطابق لهذا المكوّن. "
+                    "لن أستخدم خطوات نموذجية أو إجراءات من مكوّن مشابه."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="لا يوجد إجراء مكوّن محدد معتمد من دليل مطابق.",
+            )
+        if record.safety.loto_required and not session.loto_confirmed:
+            return ChatResponse(
+                message_ar=(
+                    "بوابة السلامة لم تُستكمل. راجع تحذيرات السلامة وبنود العزل المعتمدة "
+                    "قبل عرض أي إجراء أو خطوات صيانة."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=["تحذيرات السلامة", "مراجعة بنود العزل"],
+                abstained=True,
+                abstention_reason_ar="تأكيد العزل مطلوب قبل عرض إجراءات الصيانة.",
+            )
+        return None
+
     async def _question_driven_reply(self, session: Session, message: str) -> ChatResponse:
         if not session.part_confirmed:
             return self._component_confirmation_required(session)
@@ -1050,10 +1080,9 @@ class ChatService:
 
         procedure_categories = {"repair", "removal", "installation", "maintenance"}
         if categories.intersection(procedure_categories):
-            if not self.assistant.guard.procedure_is_verified(record):
-                return self._grounded_reply(session, message)
-            if record.safety.loto_required and not session.loto_confirmed:
-                return self._grounded_reply(session, message)
+            gate_reply = self._procedure_gate_reply(session, record)
+            if gate_reply is not None:
+                return gate_reply
 
         if not self.settings.manual_search_available:
             return ChatResponse(
