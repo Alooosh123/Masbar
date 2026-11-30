@@ -1029,11 +1029,12 @@ class ChatService:
             return None
 
         safety_note = (
-            "تنبيه: هذه ملاحظة أولية غير معتمدة وليست دليلاً رسمياً. "
-            "اسم القطعة ونظامها وانطباقها على ترتيب المحرك لم تُتحقق بعد."
+            "حالة الدليل: PRELIMINARY. نوع المصدر: ملاحظة معرفة أولية داخل سجل المكوّن، "
+            "ولا يوجد مرجع OEM مستقل أو صفحة دليل موثقة لهذه المعلومة. "
+            "لا تعتبر الاسم أو النظام أو التطبيق حقيقة مؤكدة."
         )
         blocked = selected in {"الفك والتركيب", "العزم والمواصفات"}
-        message_ar = f"المعرفة المسترجعة للقطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
+        message_ar = f"المعلومة ذات الصلة بسؤالك عن القطعة {record.part_number} — {selected}:\n{section}\n\n{safety_note}"
         if blocked:
             message_ar += (
                 " لا تبدأ الفك أو التركيب أو الضبط. راجع دليل Caterpillar الرسمي "
