@@ -493,36 +493,108 @@ class ChatService:
         message: str,
         from_image: bool,
     ) -> ChatResponse:
+        if req.image_base64:
+            hint = message if self._has_descriptive_text(message) else None
+            equipment_hint = self._find_equipment(message)
+            try:
+                response, vision = await self.assistant.identify_from_image(
+                    req.image_base64,
+                    hint=hint,
+                    equipment_model=equipment_hint,
+                )
+            except Exception:
+                logger.exception("Image-first component identification failed")
+                return ChatResponse(
+                    message_ar="تعذر إكمال تحديد المكوّن من الصورة. أعد المحاولة بصورة أوضح.",
+                    source="vision",
+                    session=None,
+                    abstained=True,
+                    abstention_reason_ar="تعذر تنفيذ مطابقة الصورة مع قاعدة المعرفة.",
+                )
+
+            if response is None:
+                evidence = []
+                if vision.observed_part_number:
+                    evidence.append(f"قراءة OCR الظاهرة: {vision.observed_part_number} (قراءة غير مؤكدة وليست مطابقة بحد ذاتها).")
+                if vision.manufacturer:
+                    evidence.append(f"الشركة المقروءة من الملصق: {vision.manufacturer}.")
+                if vision.visible_markings:
+                    evidence.append("العلامات المقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
+                evidence_text = "\n".join(evidence)
+                message_ar = (
+                    "لم أتمكن من مطابقة المكوّن مع سجل محدد في قاعدة المعرفة. "
+                    "لن أستنتج هويته من الشكل وحده. أرسل صورة أوضح للرقم والعلامة المصنّعة."
+                )
+                if evidence_text:
+                    message_ar += "\n\n" + evidence_text
+                return ChatResponse(
+                    message_ar=message_ar,
+                    source="vision",
+                    session=None,
+                    abstained=True,
+                    abstention_reason_ar="لم توجد مطابقة موثوقة بين أدلة الصورة والمرشحين المدعومين.",
+                    quick_replies=["إعادة التقاط الصورة"],
+                )
+
+            identified = response.identified_component
+            evidence_lines = []
+            if vision.observed_part_number:
+                evidence_lines.append(
+                    f"قراءة OCR: {vision.observed_part_number} — نص مرئي مستخرج، وليس إثبات توافق."
+                )
+            if vision.manufacturer:
+                evidence_lines.append(f"الشركة الظاهرة على الملصق: {vision.manufacturer}.")
+            if vision.visible_markings:
+                evidence_lines.append("علامات أخرى مقروءة: " + "، ".join(vision.visible_markings[:5]) + ".")
+            if identified is not None:
+                record = self.kb.get_component(identified.part_number)
+                status = "PRELIMINARY" if record and record.notes_ar and "أولية" in record.notes_ar else (
+                    "VERIFIED" if identified.verification_status == "verified" else "UNVERIFIED"
+                )
+                evidence_lines.append(
+                    f"مطابقة قاعدة المعرفة: {identified.arabic_name} ({identified.part_number}) — حالة الهوية: {status}."
+                )
+                evidence_lines.append(
+                    "المطابقة المرئية اقتراح يحتاج تأكيدك؛ ولا تثبت وحدها توافق القطعة مع معدة أو محرك."
+                )
+            message_ar = response.assistant_message_ar
+            if evidence_lines:
+                message_ar += "\n\nأدلة التحديد:\n" + "\n".join(evidence_lines)
+            if response.requires_closer_inspection:
+                message_ar += "\n\nأعد تصوير الملصق أو رقم القطعة بوضوح قبل المتابعة."
+            else:
+                message_ar += "\n\nراجع بطاقة المكوّن وأكد الهوية، ثم أخبرني: ما الذي تريد معرفته عنه؟"
+            action = "open_camera" if response.requires_closer_inspection else None
+            return ChatResponse(
+                message_ar=message_ar,
+                source="vision",
+                action=action,
+                session=response,
+                quick_replies=(
+                    ["إعادة التقاط الصورة"]
+                    if response.requires_closer_inspection
+                    else ["كيف أشخّص عطلًا؟", "ما مواصفاته الفنية؟", "ما معلومات الصيانة المتاحة؟"]
+                ),
+                abstained=response.requires_closer_inspection,
+                abstention_reason_ar=response.inspection_prompt_ar,
+            )
+
         part = self._find_part(message)
         if session is None:
             equipment_name = self._find_equipment(message)
             if part is not None and part.equipment_models:
                 equipment_name = part.equipment_models[0]
             if equipment_name is None:
-                prefix = (
-                    "لتحديد القطعة من الصورة، اختر المعدة أولًا:"
-                    if from_image
-                    else "لتحديد القطعة، اختر المعدة أولًا:"
-                )
-                return self._ask_for_equipment(prefix)
+                return self._ask_for_equipment("لتحديد القطعة، اختر المعدة أو اكتب رقم القطعة.")
             session = self.store.create(equipment_name)
 
         if part is not None:
             payload = IdentifyRequest(part_number=part.part_number)
-        elif req.image_base64:
-            hint = message if self._has_descriptive_text(message) else None
-            payload = IdentifyRequest(
-                image_base64=req.image_base64,
-                transcript=hint,
-            )
         elif self._has_descriptive_text(message):
             payload = IdentifyRequest(transcript=message)
         else:
             return ChatResponse(
-                message_ar=(
-                    "لتحديد القطعة أحتاج صورة واضحة أو رقم القطعة/اسمها. "
-                    "فتحت الكاميرا الآن — وجّهها نحو القطعة ثم اضغط «التقاط وتحديد»."
-                ),
+                message_ar="لتحديد القطعة أحتاج صورة واضحة أو رقم القطعة/اسمها. افتح الكاميرا لالتقاط صورة.",
                 source="system",
                 action="open_camera",
                 session=self._safe_session(session),
@@ -532,31 +604,23 @@ class ChatService:
         try:
             response = await self.assistant.identify(session.id, payload)
         except SafetyViolation as exc:
-            quick = ["ما المعدات المتاحة؟", "اعرض القطع"]
-            if part is not None:
-                for model in part.equipment_models:
-                    quick.insert(0, f"ابدأ جلسة على {model}")
             return ChatResponse(
                 message_ar=exc.message_ar,
                 source="assistant",
                 session=self._safe_session(session),
-                quick_replies=quick,
+                quick_replies=["ما المعدات المتاحة؟", "اعرض القطع"],
                 abstained=True,
                 abstention_reason_ar=exc.message_ar,
             )
-        except Exception:  # pragma: no cover - defensive
+        except Exception:
             logger.exception("Unexpected identification failure")
             return self._system_reply(
-                "تعذر إكمال التحديد الآن. أعد المحاولة بصورة أوضح أو اختر القطعة يدويًا.",
+                "تعذر إكمال التحديد الآن. أعد المحاولة أو اختر القطعة يدويًا.",
                 session,
             )
 
         quick = self._session_quick_replies(response)
-        action = None
-        if response.requires_closer_inspection:
-            action = "open_camera"
-            quick = ["افتح الكاميرا", "اعرض القطع"] + quick
-
+        action = "open_camera" if response.requires_closer_inspection else None
         return ChatResponse(
             message_ar=response.assistant_message_ar,
             source="assistant",
