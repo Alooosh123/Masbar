@@ -16,6 +16,7 @@ class FakeChat:
         context: str | None = None,
         image_base64: str | None = None,
         describe: bool = False,
+        manual_context: str | None = None,
     ) -> ChatReply:
         self.calls.append(
             {
@@ -24,6 +25,7 @@ class FakeChat:
                 "context": context,
                 "image_base64": image_base64,
                 "describe": describe,
+                "manual_context": manual_context,
             }
         )
         return ChatReply(text="هذه إجابة عامة تجريبية.", provider="fake")
