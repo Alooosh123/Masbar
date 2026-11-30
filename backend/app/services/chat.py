@@ -295,6 +295,7 @@ class ChatService:
         # Component-specific questions use the active component and only the
         # evidence category requested by the user.
         if self._is_component_technical_question(message):
+            categories = self._question_categories(message)
             if session is not None and session.part_number:
                 return await self._question_driven_reply(session, message)
             mentioned_part = self._find_part(message)
@@ -767,7 +768,7 @@ class ChatService:
                 abstention_reason_ar="لا يوجد إجراء موثق ومطابق بحالة VERIFIED.",
             )
 
-        if self.chat is None:
+        if self.chat is None or self._is_restricted_manual_rag_query(query):
             return self._manual_snippets_reply(session, query, hits)
 
         manual_context = self._manual_rag_context(hits)
@@ -1033,8 +1034,8 @@ class ChatService:
             "inspection": ("initial inspection", "inspection", "inspect", "فحص اولي", "فحص أولي", "معاينه", "معاينة"),
             "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
             "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
-            "installation": ("install", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
-            "diagnostics": ("diagnos", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
+            "installation": ("install", "installing", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
+            "diagnostics": ("diagnos", "diagnose", "diagnosis", "diagnostic", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
             "failure": ("failure", "failed", "cause", "symptom", "symptoms", "low", "high", "drop", "leak", "overheat", "noise", "vibration", "سبب العطل", "اعراض", "أعراض", "فشل", "تسريب", "تهريب", "انخفاض", "ارتفاع"),
             "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "torque", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف", "عزم", "شد"),
             "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
