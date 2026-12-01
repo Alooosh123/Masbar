@@ -14,6 +14,7 @@ from app.domain.api_models import (
     ComponentSummary,
     EquipmentSummary,
     IdentifyRequest,
+    MvpPartContract,
     SessionCreateRequest,
 )
 from app.domain.enums import SessionState
@@ -552,6 +553,50 @@ class ChatService:
                                 verification_status=self.kb.data_status_for(record.part_number),
                             )
                         )
+
+                # Open-world fallback: report a visual identification even when the
+                # component has no catalog record. This never creates a maintenance session.
+                if vision.is_component is True and (
+                    vision.visual_name or vision.visual_name_ar or vision.visual_description
+                ):
+                    name = vision.visual_name_ar or vision.visual_name or "مكوّن صناعي غير مسجل"
+                    details = [
+                        f"التصنيف المرئي: {vision.component_category}"
+                        if vision.component_category else None,
+                        f"الاسم المحتمل: {vision.visual_name} / {vision.visual_name_ar}"
+                        if vision.visual_name and vision.visual_name_ar else None,
+                        f"الوظيفة المحتملة: {vision.likely_function}"
+                        if vision.likely_function else None,
+                        f"الوصف: {vision.visual_description}"
+                        if vision.visual_description else None,
+                        ("الخصائص الظاهرة: " + "، ".join(vision.visible_features))
+                        if vision.visible_features else None,
+                    ]
+                    details = [item for item in details if item]
+                    message_ar = (
+                        f"تمكن النموذج من التعرف بصرياً على: {name}. "
+                        "لم أعثر على سجل مطابق في قاعدة بيانات مسبار؛ لذلك فهذا وصف بصري مبدئي "
+                        "وليس إثباتاً لرقم القطعة أو الشركة أو التوافق."
+                    )
+                    if details:
+                        message_ar += "\n\nتفاصيل التحليل:\n" + "\n".join(details)
+                    if evidence:
+                        message_ar += "\n\nالأدلة المقروءة من الصورة:\n" + "\n".join(evidence)
+                    message_ar += (
+                        "\n\nيمكنك إرسال صورة الملصق أو رقم القطعة للتحقق منها. "
+                        "لن أعرض تعليمات صيانة لهذا المكوّن قبل العثور على دليل OEM مطابق ومعتمد."
+                    )
+                    return ChatResponse(
+                        message_ar=message_ar,
+                        source="vision",
+                        part=MvpPartContract(
+                            name=name,
+                            confidence=vision.confidence,
+                            confirmed=False,
+                        ),
+                        abstained=False,
+                        quick_replies=["إعادة التقاط الصورة", "أرسل رقم القطعة", "ابحث عن دليل هذا المكوّن"],
+                    )
 
                 if candidate_components:
                     message_ar = (
