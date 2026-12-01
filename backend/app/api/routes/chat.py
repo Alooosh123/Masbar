@@ -110,7 +110,7 @@ def _attach_mvp_contract(response: ChatResponse, req: ChatRequest) -> ChatRespon
                 confidence=component.confidence_score,
                 confirmed=component.confirmed,
             )
-            if component else None
+            if component else response.part
         ),
         "question": MvpQuestionContract(text=req.message.strip() or None, input_mode=req.input_mode),
         "safety_warnings": warnings,

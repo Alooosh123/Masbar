@@ -12,13 +12,14 @@ from app.knowledge.loader import KnowledgeBase
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية، لا محلل تقارير صور.
-اقرأ رقم القطعة واسم الشركة والكتابات الظاهرة حرفيًا إن أمكن، وأعد النص المقروء في observed_part_number وmanufacturer وvisible_markings.
-لا تكمل الحروف أو الأرقام غير الواضحة بالتخمين. لا تضع part_number إلا عند وجود دليل تعريف قوي.
-إذا لم توجد مطابقة حاسمة، أعد part_number=null، لكن أعد في candidate_part_numbers حتى ثلاثة أرقام من قائمة المرشحين فقط، مرتبة حسب التشابه المرئي المدعوم (بنية الجسم والموصلات والمنافذ ومواضع العلامات) مع النصوص المقروءة. هذه ترشيحات أولية وليست إثبات هوية.
-لا تخترع رقمًا ولا تستنتج وظيفة المكوّن أو توافقه من الشكل. إذا لم يوجد ترشيح معقول، أعد قائمة فارغة.
-افصل بين OCR المستخرج وبين سجل قاعدة المعرفة، ولا تدّعِ توافقًا أو اعتمادًا.
-أعد JSON فقط بالحقول: part_number وconfidence وbounding_box وlabel وobserved_part_number وmanufacturer وvisible_markings وcandidate_part_numbers. لا تصف تفاصيل الصورة غير المرتبطة بالتحديد."""
+SYSTEM_PROMPT = """أنت محلل رؤية صناعية مفتوح النطاق لمسبار. افحص الصورة وحاول التعرف على كل مكوّن صناعي ظاهر، حتى لو لم يكن مسجلاً في قائمة قاعدة المعرفة.
+اقرأ أرقام القطع والشركة والكتابات الظاهرة حرفياً فقط؛ لا تكمل المحارف غير المقروءة ولا تخترع أرقاماً أو أسماء طرازات.
+استخدم قائمة الكتالوج للمقارنة فقط. ضع part_number فقط إذا طابقت سجلاً من القائمة بأدلة مرئية قوية. إذا لم يطابق أي سجل، اترك part_number فارغاً ولا تعتبر غياب السجل سبباً للتوقف.
+في حالة عدم وجود تطابق، قدّم visual_name وvisual_name_ar لنوع المكوّن الذي يمكن تمييزه بصرياً، وcomponent_category وlikely_function وvisual_description وvisible_features. اذكر الوظيفة فقط إذا كانت معروفة بدرجة معقولة من شكل الجزء/العلامات؛ وإلا اكتب أنها غير مؤكدة.
+لا تدّعِ معرفة الشركة أو الطراز أو رقم القطعة إذا لم يظهر دليل مباشر. لا تستنتج توافقاً مع معدة أو محرك من الشكل.
+أعد is_component=true فقط إذا كان الظاهر مكوّناً/جزءاً صناعياً، وfalse إذا لم يكن كذلك، وnull عند تعذر الحكم.
+confidence هو تقدير ثقة النموذج في وصف النوع المرئي وليس اعتماداً فنياً أو إثبات توافق.
+افصل بوضوح بين الوصف البصري وسجل قاعدة المعرفة. أعد JSON فقط بالحقول: part_number وconfidence وbounding_box وlabel وobserved_part_number وmanufacturer وvisible_markings وcandidate_part_numbers وvisual_name وvisual_name_ar وcomponent_category وlikely_function وvisual_description وvisible_features وis_component. لا تقدم تعليمات صيانة أو أرقام مواصفات غير مقروءة من الصورة."""
 
 
 class OpenAIVisionAdapter:
@@ -53,19 +54,15 @@ class OpenAIVisionAdapter:
             return VisionResult(part_number=None, confidence=0.0, provider=provider, error="image_required")
 
         candidates = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
-        if not candidates:
-            return VisionResult(
-                part_number=None, confidence=0.0, provider=provider, error="no_components_for_equipment"
-            )
-
         candidate_lines = "\n".join(
             f"- {c.part_number} | {c.english_name} | {c.arabic_name}" for c in candidates
-        )
+        ) or "لا توجد سجلات مرشحة في الكتالوج لهذا السياق."
         user_text = (
-            f"سياق المعدة: {equipment_model or 'غير محدد؛ استخدم جميع المرشحين'}\n"
+            f"سياق المعدة: {equipment_model or 'غير محدد'}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
-            f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اقرأ الوسم أولًا واختر مرشحًا فقط عند وجود دليل مرئي. أعد JSON صالحًا فقط."
+            f"سجلات الكتالوج للمقارنة فقط:\n{candidate_lines}\n"
+            "ابدأ بتحديد ما يظهر في الصورة بصرياً حتى لو لم يوجد في الكتالوج. "
+            "لا تخترع رقم قطعة. أعد JSON صالحاً فقط."
         )
         image_url = image_base64
         if not image_url.startswith("data:"):
@@ -146,6 +143,17 @@ class OpenAIVisionAdapter:
         manufacturer = str(parsed.get("manufacturer") or "").strip() or None
         raw_markings = parsed.get("visible_markings")
         visible_markings = tuple(item.strip() for item in raw_markings if isinstance(item, str) and item.strip()) if isinstance(raw_markings, list) else ()
+        raw_features = parsed.get("visible_features")
+        visible_features = tuple(
+            item.strip()[:180] for item in raw_features
+            if isinstance(item, str) and item.strip()
+        )[:8] if isinstance(raw_features, list) else ()
+        visual_name = str(parsed.get("visual_name") or parsed.get("label") or "").strip()[:160] or None
+        visual_name_ar = str(parsed.get("visual_name_ar") or "").strip()[:160] or None
+        component_category = str(parsed.get("component_category") or "").strip()[:120] or None
+        likely_function = str(parsed.get("likely_function") or "").strip()[:500] or None
+        visual_description = str(parsed.get("visual_description") or "").strip()[:900] or None
+        is_component = parsed.get("is_component") if isinstance(parsed.get("is_component"), bool) else None
         part_number = parsed.get("part_number")
         allowed = {c.part_number.upper() for c in candidates}
         raw_candidates = parsed.get("candidate_part_numbers")
@@ -156,7 +164,7 @@ class OpenAIVisionAdapter:
                 if isinstance(item, str) and str(item).strip().upper() in allowed
             )
         )[:3] if isinstance(raw_candidates, list) else ()
-        if part_number is None:
+        if part_number is None or not str(part_number).strip():
             return VisionResult(
                 part_number=None,
                 confidence=_safe_confidence(parsed.get("confidence")),
@@ -166,6 +174,13 @@ class OpenAIVisionAdapter:
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
                 candidate_part_numbers=candidate_part_numbers,
+                visual_name=visual_name,
+                visual_name_ar=visual_name_ar,
+                component_category=component_category,
+                likely_function=likely_function,
+                visual_description=visual_description,
+                visible_features=visible_features,
+                is_component=is_component,
             )
         if str(part_number).strip().upper() not in allowed:
             logger.warning("Vision provider selected a part outside the allowed candidate set")
@@ -176,6 +191,13 @@ class OpenAIVisionAdapter:
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
                 candidate_part_numbers=candidate_part_numbers,
+                visual_name=visual_name,
+                visual_name_ar=visual_name_ar,
+                component_category=component_category,
+                likely_function=likely_function,
+                visual_description=visual_description,
+                visible_features=visible_features,
+                is_component=is_component,
             )
 
         label = parsed.get("label")
@@ -189,6 +211,13 @@ class OpenAIVisionAdapter:
             manufacturer=manufacturer,
             visible_markings=visible_markings,
             candidate_part_numbers=candidate_part_numbers,
+            visual_name=visual_name,
+            visual_name_ar=visual_name_ar,
+            component_category=component_category,
+            likely_function=likely_function,
+            visual_description=visual_description,
+            visible_features=visible_features,
+            is_component=is_component,
         )
 
 

@@ -8,19 +8,14 @@ import httpx
 from app.adapters.vision.base import VisionResult, clamp_box
 from app.knowledge.loader import KnowledgeBase
 
-SYSTEM_PROMPT = """أنت مساعد تحديد مكوّنات صناعية. حلّل الصورة فقط لتحديد المكوّن وقراءة علامات تعريفه.
-قواعد صارمة:
-1. اقرأ رقم القطعة والشركة والكتابات الظاهرة حرفيًا إن أمكن؛ لا تكمل المحارف غير المقروءة بالتخمين.
-2. لا تضع part_number إلا عند وجود دليل تعريف قوي، مثل رقم مطابق مقروء حرفيًا أو علامة تعريف واضحة.
-3. عند غياب الدليل الحاسم، لا تخمّن هوية نهائية: أعد part_number كسلسلة فارغة.
-4. في candidate_part_numbers أعد حتى ثلاثة أرقام من قائمة المرشحين فقط، مرتبة حسب التشابه المرئي المدعوم (بنية الجسم، الموصلات، المنافذ، مواضع العلامات) مع النصوص المقروءة. هذه ترشيحات أولية وليست إثبات هوية.
-5. إذا كانت الصورة لا تسمح حتى بترشيح معقول، أعد candidate_part_numbers فارغة.
-6. لا تستنتج وظيفة المكوّن أو توافقه من الشكل، ولا تحول التشابه البصري إلى تأكيد.
-7. افصل بين OCR المرئي وبين سجل قاعدة المعرفة؛ OCR وحده لا يثبت التوافق أو الاعتماد.
-8. أعد JSON واحدًا فقط. لا تكتب تقريرًا بصريًا ولا تصف تفاصيل لا تخدم التعرف.
-9. visible_markings يحتوي نصوصًا وأرقامًا مقروءة فعلًا، وobserved_part_number الرقم المقروء حرفيًا أو سلسلة فارغة.
-10. manufacturer اسم الشركة المقروء على الملصق إن ظهر، وإلا سلسلة فارغة.
-11. bounding_box إحداثيات نسبية من 0 إلى 1 أو [] عند عدم اليقين."""
+SYSTEM_PROMPT = """أنت محلل رؤية صناعية مفتوح النطاق لمسبار. حاول تحديد نوع كل مكوّن صناعي ظاهر حتى لو لم يكن في قائمة الكتالوج.
+اقرأ الأرقام والشركة والنصوص الظاهرة حرفياً فقط ولا تخترع رقم قطعة أو طرازاً.
+استخدم قائمة الكتالوج للمقارنة فقط. part_number يجب أن يكون رقماً موجوداً في القائمة ومطابقاً بأدلة مرئية قوية؛ وإلا اتركه فارغاً.
+عند عدم وجود سجل مطابق، أعد visual_name وvisual_name_ar وcomponent_category وlikely_function وvisual_description وvisible_features لوصف ما يمكن تمييزه. لا تجزم بالوظيفة إذا لم تدعمها الصورة.
+لا تخترع الشركة أو الطراز أو التوافق، ولا تستنتج التوافق مع معدة من الشكل.
+is_component=true إذا كان جزءاً صناعياً، false إذا لم يكن كذلك، وnull عند عدم التأكد.
+confidence تقدير ثقة وصف النوع المرئي وليس اعتماداً فنياً. افصل الوصف البصري عن بيانات قاعدة المعرفة.
+أعد JSON فقط بالحقول المحددة في المخطط. لا تقدم خطوات صيانة أو مواصفات غير موثقة."""
 
 RESPONSE_SCHEMA = {
     "type": "object",
@@ -47,6 +42,13 @@ RESPONSE_SCHEMA = {
             "items": {"type": "string"},
             "description": "Up to three preliminary candidates selected only from the supplied catalog.",
         },
+        "visual_name": {"type": "string"},
+        "visual_name_ar": {"type": "string"},
+        "component_category": {"type": "string"},
+        "likely_function": {"type": "string"},
+        "visual_description": {"type": "string"},
+        "visible_features": {"type": "array", "items": {"type": "string"}},
+        "is_component": {"type": ["boolean", "null"]},
     },
     "required": ["part_number", "confidence", "bounding_box", "label"],
     "additionalProperties": False,
@@ -85,22 +87,14 @@ class CohereVisionAdapter:
             )
 
         candidates = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
-        if not candidates:
-            return VisionResult(
-                part_number=None,
-                confidence=0.0,
-                provider=f"cohere:{self.model}",
-                error="no_components_for_equipment",
-            )
-
         candidate_lines = "\n".join(
             f"- {c.part_number} | {c.english_name} | {c.arabic_name}" for c in candidates
-        )
+        ) or "لا توجد سجلات مرشحة في الكتالوج لهذا السياق."
         user_text = (
-            f"سياق المعدة: {equipment_model or 'غير محدد؛ ابحث في جميع المرشحين'}\n"
+            f"سياق المعدة: {equipment_model or 'غير محدد'}\n"
             f"ملاحظة الفني: {hint or 'لا يوجد'}\n"
-            f"قائمة المرشحين:\n{candidate_lines}\n"
-            "اقرأ الوسم أولًا. إذا لم تكف الأدلة لتأكيد سجل، اترك part_number فارغًا لكن أعد حتى ثلاثة candidate_part_numbers من القائمة كترشيحات أولية عند وجود تشابه مرئي معقول. لا تخترع أرقامًا."
+            f"سجلات الكتالوج للمقارنة فقط:\n{candidate_lines}\n"
+            "حدد المكوّن بصرياً حتى إن لم يوجد سجل له. لا تخترع رقم قطعة. أعد JSON فقط."
         )
 
         image_url = image_base64
@@ -164,6 +158,17 @@ class CohereVisionAdapter:
         visible_markings = tuple(
             item.strip() for item in raw_markings if isinstance(item, str) and item.strip()
         ) if isinstance(raw_markings, list) else ()
+        raw_features = parsed.get("visible_features")
+        visible_features = tuple(
+            item.strip()[:180] for item in raw_features
+            if isinstance(item, str) and item.strip()
+        )[:8] if isinstance(raw_features, list) else ()
+        visual_name = str(parsed.get("visual_name") or parsed.get("label") or "").strip()[:160] or None
+        visual_name_ar = str(parsed.get("visual_name_ar") or "").strip()[:160] or None
+        component_category = str(parsed.get("component_category") or "").strip()[:120] or None
+        likely_function = str(parsed.get("likely_function") or "").strip()[:500] or None
+        visual_description = str(parsed.get("visual_description") or "").strip()[:900] or None
+        is_component = parsed.get("is_component") if isinstance(parsed.get("is_component"), bool) else None
         allowed = {c.part_number.upper() for c in candidates}
         raw_candidates = parsed.get("candidate_part_numbers")
         candidate_part_numbers = tuple(
@@ -184,6 +189,13 @@ class CohereVisionAdapter:
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
                 candidate_part_numbers=candidate_part_numbers,
+                visual_name=visual_name,
+                visual_name_ar=visual_name_ar,
+                component_category=component_category,
+                likely_function=likely_function,
+                visual_description=visual_description,
+                visible_features=visible_features,
+                is_component=is_component,
             )
 
 
@@ -210,6 +222,13 @@ class CohereVisionAdapter:
             manufacturer=manufacturer,
             visible_markings=visible_markings,
             candidate_part_numbers=candidate_part_numbers,
+            visual_name=visual_name,
+            visual_name_ar=visual_name_ar,
+            component_category=component_category,
+            likely_function=likely_function,
+            visual_description=visual_description,
+            visible_features=visible_features,
+            is_component=is_component,
         )
 
 
