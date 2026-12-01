@@ -105,6 +105,20 @@ jobs:
           }
 
           wait_for_backend
+
+          docker compose exec -T backend python - <<'PY'
+          import json
+          import urllib.request
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          for host in ("127.0.0.1", "[::1]"):
+              with opener.open(f"http://{host}:8000/health", timeout=5) as response:
+                  payload = json.load(response)
+                  assert response.status == 200
+                  assert payload["status"] == "online"
+              print(f"Backend health is reachable over {host}.")
+          PY
+
           curl --fail --silent http://127.0.0.1:8080/ >/dev/null
           echo 'Frontend is reachable.'
 
