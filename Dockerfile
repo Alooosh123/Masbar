@@ -36,6 +36,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.getenv('PORT', '8000') + '/health')"
 
 ENTRYPOINT ["/usr/local/bin/railway-entrypoint.sh"]
-# Railway private networking can resolve service targets to IPv6 addresses.
-# Bind Uvicorn on the IPv6 wildcard so the backend accepts private IPv6 traffic.
-CMD ["sh", "-c", "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Railway private DNS may prefer IPv6 while public health checks may use IPv4.
+# The custom listener explicitly accepts both address families on the same PORT.
+CMD ["sh", "-c", "exec python -m app.server"]
