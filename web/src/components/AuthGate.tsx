@@ -41,6 +41,11 @@ export function AuthGate({ children }: Props) {
       return;
     }
     let cancelled = false;
+    // Never leave the auth gate on its loading screen indefinitely, even if
+    // browser fetch/service-worker behavior fails to honor the request timeout.
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) setStatus((current) => current === "loading" ? "offline" : current);
+    }, 15_000);
 
     async function checkSession() {
       try {
@@ -71,6 +76,7 @@ export function AuthGate({ children }: Props) {
     void checkSession();
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
     };
   }, [devLoginBypass, retryCount]);
 

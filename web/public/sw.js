@@ -1,4 +1,5 @@
-const CACHE = "isa-shell-v1";
+// Version bump forces clients to drop stale cached shell/JS bundles after deploy.
+const CACHE = "isa-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
