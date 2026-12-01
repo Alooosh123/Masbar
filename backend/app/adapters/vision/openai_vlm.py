@@ -164,7 +164,7 @@ class OpenAIVisionAdapter:
                 if isinstance(item, str) and str(item).strip().upper() in allowed
             )
         )[:3] if isinstance(raw_candidates, list) else ()
-        if part_number is None:
+        if part_number is None or not str(part_number).strip():
             return VisionResult(
                 part_number=None,
                 confidence=_safe_confidence(parsed.get("confidence")),
@@ -191,6 +191,13 @@ class OpenAIVisionAdapter:
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
                 candidate_part_numbers=candidate_part_numbers,
+                visual_name=visual_name,
+                visual_name_ar=visual_name_ar,
+                component_category=component_category,
+                likely_function=likely_function,
+                visual_description=visual_description,
+                visible_features=visible_features,
+                is_component=is_component,
             )
 
         label = parsed.get("label")
