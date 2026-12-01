@@ -15,6 +15,13 @@ class VisionResult:
     manufacturer: str | None = None
     visible_markings: tuple[str, ...] = ()
     candidate_part_numbers: tuple[str, ...] = ()
+    visual_name: str | None = None
+    visual_name_ar: str | None = None
+    component_category: str | None = None
+    likely_function: str | None = None
+    visual_description: str | None = None
+    visible_features: tuple[str, ...] = ()
+    is_component: bool | None = None
 
 
 def clamp_box(box: list[float] | tuple[float, ...] | None) -> tuple[float, float, float, float] | None:
