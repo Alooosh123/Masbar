@@ -209,6 +209,13 @@ class CohereVisionAdapter:
                 manufacturer=manufacturer,
                 visible_markings=visible_markings,
                 candidate_part_numbers=candidate_part_numbers,
+                visual_name=visual_name,
+                visual_name_ar=visual_name_ar,
+                component_category=component_category,
+                likely_function=likely_function,
+                visual_description=visual_description,
+                visible_features=visible_features,
+                is_component=is_component,
             )
 
         label = parsed.get("label")
