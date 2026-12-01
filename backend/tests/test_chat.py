@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.adapters.chat.cohere_chat import ChatReply
 from app.deps import get_chat_service
+from app.adapters.vision.base import VisionResult
 from app.main import app  # noqa: F401  (imports the FastAPI application)
 
 
@@ -695,3 +696,34 @@ def test_verified_manual_repair_can_be_retrieved_when_catalog_record_is_prelimin
     assert "VERIFIED" in body["message_ar"]
     assert evidence_chat.calls
     assert "VERIFIED" in evidence_chat.calls[0]["manual_context"]
+
+
+def test_unknown_industrial_component_gets_open_world_visual_description(client, monkeypatch):
+    service = get_chat_service()
+
+    async def identify_unknown(*args, **kwargs):
+        return None, VisionResult(
+            part_number=None,
+            confidence=0.87,
+            provider="fake-vision:test",
+            error="no_match",
+            observed_part_number="",
+            manufacturer="",
+            visual_name="hydraulic pressure relief valve",
+            visual_name_ar="صمام تنفيس ضغط هيدروليكي",
+            component_category="صمام هيدروليكي",
+            likely_function="تنظيم الضغط وتنفيس الزيادة إلى خط الرجوع",
+            visual_description="جسم معدني بصمام لولبي ومنفذَي توصيل ظاهرين.",
+            visible_features=("جسم معدني", "منفذان", "ضبط لولبي"),
+            is_component=True,
+        )
+
+    monkeypatch.setattr(service.assistant, "identify_from_image", identify_unknown)
+    body = _chat(client, "", image_base64="AA==", mode="identify")
+
+    assert body["status"] == "ok"
+    assert body["part"]["name"] == "صمام تنفيس ضغط هيدروليكي"
+    assert body["part"]["confirmed"] is False
+    assert body["session"] is None
+    assert "لم أعثر على سجل مطابق" in body["message_ar"]
+    assert "لن أعرض تعليمات صيانة" in body["message_ar"]
