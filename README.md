@@ -397,7 +397,7 @@ docker compose up --build
 - لتفعيل Gemini للرؤية والمحادثة استخدم `VISION_PROVIDER=gemini` و`CHAT_PROVIDER=gemini` مع `GEMINI_API_KEY` و`DEMO_MODE=false`. تفاصيل الإعداد في [دليل Gemini](docs/GEMINI_PROVIDER_AR.md).
 - المصادقة الحالية على `main` تستخدم Cookie آمنًا HttpOnly، وتُفعّل عبر `AUTH_REQUIRED=true` و`JWT_SECRET_KEY` وبيانات المالك الأول الموضحة في دليل Railway.
 - يستخدم الخادم Volume دائمًا في `/app/data/sessions` لقاعدة SQLite. التخزين مناسب لنسخة Backend واحدة، وليس لتشغيل عدة نسخ متزامنة.
-- بيانات الصيانة التسع ما زالت `sample`؛ لا تستخدم عزمًا أو إجراءً صناعيًا قبل استيراد كتيب OEM مرخّص ومراجعته من شخصين مستقلين.
+- سجلات الكتالوج الستة ضمن عائلتي المعدات ما زالت `sample`؛ لا تستخدم عزمًا أو إجراءً صناعيًا قبل وجود دليل OEM مطابق ومرخّص ومراجعته واعتماده وفق آلية المشروع.
 - اختبارات الكاميرا والميكروفون الآلية تستخدم أجهزة وهمية. اختبار الأجهزة الفعلية موثق في `docs/REAL_DEVICE_TEST_CHECKLIST_AR.md`.
 
 التفاصيل في [دليل النشر السحابي](docs/RAILWAY_DEPLOYMENT_GUIDE_AR.md).
