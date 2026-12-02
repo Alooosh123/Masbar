@@ -131,22 +131,16 @@ class GeminiChatAdapter:
                 text="", provider=f"gemini:{model}", error="chat_provider_error: connect_error"
             )
         except httpx.TransportError as exc:
-            logger.warning(
-                "Gemini chat transport failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
+            kind = type(exc).__name__.lower()
+            logger.warning("Gemini chat transport failed: kind=%s model=%s", type(exc).__name__, model)
             return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: protocol_error"
+                text="", provider=f"gemini:{model}", error=f"chat_provider_error: transport_{kind}"
             )
         except httpx.RequestError as exc:
-            logger.warning(
-                "Gemini chat request failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
+            kind = type(exc).__name__.lower()
+            logger.warning("Gemini chat request failed: kind=%s model=%s", type(exc).__name__, model)
             return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: protocol_error"
+                text="", provider=f"gemini:{model}", error=f"chat_provider_error: request_{kind}"
             )
         except (ValueError, TypeError) as exc:
             logger.warning(
@@ -189,7 +183,11 @@ def _extract_text(data: Any) -> str:
         if isinstance(content, list):
             parts = []
             for item in content:
-                if isinstance(item, dict) and isinstance(item.get("text"), str):
+                if (
+                    isinstance(item, dict)
+                    and item.get("type") in {None, "text"}
+                    and isinstance(item.get("text"), str)
+                ):
                     parts.append(item["text"])
             return "".join(parts).strip()
         return ""

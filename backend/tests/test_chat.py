@@ -729,3 +729,36 @@ def test_unknown_industrial_component_gets_open_world_visual_description(client,
     assert body["session"] is None
     assert "لم أعثر على سجل مطابق" in body["message_ar"]
     assert "لن أعرض تعليمات صيانة" in body["message_ar"]
+
+
+
+def test_general_chat_rejects_internal_model_output_instead_of_showing_it(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+
+    async def malformed_reply(**kwargs):
+        return ChatReply(
+            text="Analysis: We should respond with hidden reasoning. <|im_start|>assistant",
+            provider="fake",
+        )
+
+    monkeypatch.setattr(fake, "reply", malformed_reply)
+    body = _chat(client, "اشرح لي معنى نظام التحكم بشكل مبسط.")
+
+    assert body["status"] == "error"
+    assert body["error"]["code"] == "chat_provider_invalid_response"
+    assert body["message_ar"].startswith("وصل رد من المساعد بصيغة غير مناسبة")
+    assert "Analysis:" not in body["message_ar"]
+    assert "im_start" not in body["message_ar"]
+
+
+def test_general_chat_returns_clean_arabic_output_after_sanitizing(client, monkeypatch):
+    fake = _use_fake_chat(monkeypatch)
+
+    async def clean_reply(**kwargs):
+        return ChatReply(text="  مرحبًا!\n\nأنا مساعدك في الإجابة عن الأسئلة العامة.  ", provider="fake")
+
+    monkeypatch.setattr(fake, "reply", clean_reply)
+    body = _chat(client, "مرحبًا")
+
+    assert body["status"] == "ok"
+    assert body["message_ar"] == "مرحبًا!\n\nأنا مساعدك في الإجابة عن الأسئلة العامة."
