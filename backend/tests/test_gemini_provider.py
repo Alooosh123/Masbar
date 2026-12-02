@@ -363,6 +363,64 @@ async def test_gemini_vision_sends_bearer_and_inline_image_and_rejects_unknown_p
 
 
 @pytest.mark.asyncio
+async def test_openrouter_vision_sends_minimal_qwen_image_request(monkeypatch, kb):
+    FakeAsyncClient.calls = []
+    FakeAsyncClient.exception = None
+    FakeAsyncClient.response = FakeResponse(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "part_number": None,
+                                "confidence": 0.72,
+                                "visual_name": "صمام صناعي",
+                                "visual_name_ar": "صمام صناعي",
+                                "is_component": True,
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+    )
+    monkeypatch.setattr(
+        "app.adapters.vision.openai_vlm.httpx.AsyncClient", FakeAsyncClient
+    )
+    adapter = OpenAIVisionAdapter(
+        kb=kb,
+        api_key="test-openrouter-key",
+        base_url="https://openrouter.ai/api/v1",
+        model="qwen/qwen3.8-27b",
+        response_format=False,
+        provider_name="openrouter",
+    )
+
+    result = await adapter.identify(
+        image_base64="data:image/jpeg;base64,AA==",
+        equipment_model=None,
+    )
+
+    call = FakeAsyncClient.calls[-1]
+    payload = call["json"]
+    image_part = payload["messages"][1]["content"][1]
+    assert call["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert call["headers"]["Authorization"] == "Bearer test-openrouter-key"
+    assert call["headers"]["HTTP-Referer"] == "https://misbar.app"
+    assert payload["model"] == "qwen/qwen3.8-27b"
+    assert "temperature" not in payload
+    assert "response_format" not in payload
+    assert image_part == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/jpeg;base64,AA=="},
+    }
+    assert result.provider == "openrouter:qwen/qwen3.8-27b"
+    assert result.error == "no_match"
+    assert result.visual_name_ar == "صمام صناعي"
+
+
+@pytest.mark.asyncio
 async def test_gemini_chat_reports_connection_failure_without_leaking_exception_details(monkeypatch):
     FakeAsyncClient.exception = httpx.ConnectError("private host and credential details")
     monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
