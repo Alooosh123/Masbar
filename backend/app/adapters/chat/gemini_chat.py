@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -13,6 +14,18 @@ from app.adapters.chat.cohere_chat import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Gemini 3.8 Flash can temporarily close a connection or return 5xx while
+# capacity is constrained. Retry only transient transport/server failures.
+_MAX_RETRIES = 1
+_RETRYABLE_HTTP_STATUSES = {502, 503, 504}
+_RETRYABLE_TRANSPORT_ERRORS = (
+    httpx.TimeoutException,
+    httpx.ConnectError,
+    httpx.RemoteProtocolError,
+    httpx.ReadError,
+    httpx.WriteError,
+)
 
 
 class GeminiChatAdapter:
@@ -93,75 +106,90 @@ class GeminiChatAdapter:
 
         payload = {
             "model": model,
-            # Gemini 3.x models reject legacy sampling parameters such as temperature.
-            "max_tokens": 600 if image_base64 else 900,
+            # Gemini 3.8 always reasons. LOW keeps conversational latency down;
+            # max_tokens is a combined thinking + visible-answer ceiling.
+            "reasoning_effort": "low",
+            "max_tokens": 2048,
             "messages": messages,
         }
 
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
+        for attempt in range(_MAX_RETRIES + 1):
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                    response = await client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {self.api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json=payload,
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                break
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                if status in _RETRYABLE_HTTP_STATUSES and attempt < _MAX_RETRIES:
+                    logger.warning(
+                        "Gemini chat transient HTTP failure; retrying once: status=%s model=%s",
+                        status,
+                        model,
+                    )
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                logger.warning("Gemini chat returned HTTP %s for model %s", status, model)
+                return ChatReply(
+                    text="", provider=f"gemini:{model}", error=f"chat_provider_error: http_{status}"
                 )
-                response.raise_for_status()
-                data = response.json()
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            logger.warning("Gemini chat returned HTTP %s for model %s", status, model)
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error=f"chat_provider_error: http_{status}"
-            )
-        except httpx.TimeoutException:
-            logger.warning("Gemini chat timed out for model %s", model)
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: timeout"
-            )
-        except httpx.ConnectError as exc:
-            logger.warning(
-                "Gemini chat connection failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: connect_error"
-            )
-        except httpx.TransportError as exc:
-            kind = type(exc).__name__.lower()
-            logger.warning("Gemini chat transport failed: kind=%s model=%s", type(exc).__name__, model)
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error=f"chat_provider_error: transport_{kind}"
-            )
-        except httpx.RequestError as exc:
-            kind = type(exc).__name__.lower()
-            logger.warning("Gemini chat request failed: kind=%s model=%s", type(exc).__name__, model)
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error=f"chat_provider_error: request_{kind}"
-            )
-        except (ValueError, TypeError) as exc:
-            logger.warning(
-                "Gemini chat response parsing failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_response"
-            )
-        except Exception as exc:
-            logger.warning(
-                "Gemini chat failed unexpectedly: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
-            return ChatReply(
-                text="",
-                provider=f"gemini:{model}",
-                error=f"chat_provider_error: unexpected_{type(exc).__name__.lower()}",
-            )
+            except _RETRYABLE_TRANSPORT_ERRORS as exc:
+                if attempt < _MAX_RETRIES:
+                    logger.warning(
+                        "Gemini chat transient transport failure; retrying once: kind=%s model=%s",
+                        type(exc).__name__,
+                        model,
+                    )
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                if isinstance(exc, httpx.TimeoutException):
+                    logger.warning("Gemini chat timed out: kind=%s model=%s", type(exc).__name__, model)
+                    return ChatReply(
+                        text="", provider=f"gemini:{model}", error="chat_provider_error: timeout"
+                    )
+                kind = type(exc).__name__.lower()
+                logger.warning("Gemini chat transport failed: kind=%s model=%s", type(exc).__name__, model)
+                if isinstance(exc, httpx.ConnectError):
+                    error = "chat_provider_error: connect_error"
+                else:
+                    error = f"chat_provider_error: transport_{kind}"
+                return ChatReply(text="", provider=f"gemini:{model}", error=error)
+            except httpx.RequestError as exc:
+                kind = type(exc).__name__.lower()
+                logger.warning("Gemini chat request failed: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(
+                    text="", provider=f"gemini:{model}", error=f"chat_provider_error: request_{kind}"
+                )
+            except (ValueError, TypeError) as exc:
+                logger.warning(
+                    "Gemini chat response parsing failed: kind=%s model=%s",
+                    type(exc).__name__,
+                    model,
+                )
+                return ChatReply(
+                    text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_response"
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Gemini chat failed unexpectedly: kind=%s model=%s",
+                    type(exc).__name__,
+                    model,
+                )
+                return ChatReply(
+                    text="",
+                    provider=f"gemini:{model}",
+                    error=f"chat_provider_error: unexpected_{type(exc).__name__.lower()}",
+                )
+        else:  # pragma: no cover - loop always breaks or returns
+            return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: unavailable")
 
         reply_text = _extract_text(data)
         if not reply_text:

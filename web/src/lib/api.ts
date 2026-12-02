@@ -158,7 +158,7 @@ export const api = {
     request<ChatResponse>("/api/v1/chat", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    }, 100_000),
 
   equipment: () => request<EquipmentSummary[]>("/api/v1/equipment"),
 

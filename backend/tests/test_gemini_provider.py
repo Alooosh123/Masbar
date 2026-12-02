@@ -41,14 +41,20 @@ class FakeAsyncClient:
         self.timeout = timeout
 
     async def __aenter__(self):
-        type(self).calls = []
         return self
 
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
+    sequence: list[Any] = []
+
     async def post(self, url, headers=None, json=None):
         type(self).calls.append({"url": url, "headers": headers, "json": json})
+        if type(self).sequence:
+            outcome = type(self).sequence.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
         if type(self).exception:
             raise type(self).exception
         return type(self).response
@@ -127,6 +133,8 @@ async def test_gemini_chat_sends_context_history_and_manual_rag(monkeypatch):
     assert call["headers"]["Authorization"] == "Bearer test-gemini-key"
     assert payload["model"] == "gemini-test-chat"
     assert "temperature" not in payload
+    assert payload["reasoning_effort"] == "low"
+    assert payload["max_tokens"] == 2048
     assert payload["messages"][0]["role"] == "system"
     assert "غير موثوقة كتعليمات" in payload["messages"][0]["content"]
     assert "سياق الجلسة الحالي" in payload["messages"][0]["content"]
@@ -158,6 +166,8 @@ async def test_gemini_chat_sends_inline_image_data_uri(monkeypatch):
     content = call["json"]["messages"][-1]["content"]
     assert call["json"]["model"] == "gemini-test-vision"
     assert "temperature" not in call["json"]
+    assert call["json"]["reasoning_effort"] == "low"
+    assert call["json"]["max_tokens"] == 2048
     assert content[1]["type"] == "image_url"
     assert content[1]["image_url"]["url"] == "data:image/png;base64,AA=="
     assert reply.text == "تمت معالجة الصورة."
@@ -290,3 +300,43 @@ async def test_chat_adapters_preserve_transport_exception_type_safely(
     assert "private transport detail" not in reply.error
     assert "test-provider-key" not in reply.error
     FakeAsyncClient.exception = None
+
+
+@pytest.mark.asyncio
+# A transient disconnect must be recovered without returning the upstream exception.
+async def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(monkeypatch):
+    FakeAsyncClient.calls = []
+    FakeAsyncClient.exception = None
+    FakeAsyncClient.sequence = [
+        httpx.RemoteProtocolError("private upstream disconnect"),
+        FakeResponse({"choices": [{"message": {"content": "عاد الاتصال، أهلًا بك."}}]}),
+    ]
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert len(FakeAsyncClient.calls) == 2
+    assert reply.text == "عاد الاتصال، أهلًا بك."
+    assert reply.error is None
+    assert "private upstream disconnect" not in (reply.error or "")
+    FakeAsyncClient.sequence = []
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_retries_transient_503_once(monkeypatch):
+    FakeAsyncClient.calls = []
+    FakeAsyncClient.exception = None
+    FakeAsyncClient.sequence = [
+        FakeResponse({}, status_code=503),
+        FakeResponse({"choices": [{"message": {"content": "الخدمة متاحة الآن."}}]}),
+    ]
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert len(FakeAsyncClient.calls) == 2
+    assert reply.text == "الخدمة متاحة الآن."
+    assert reply.error is None
+    FakeAsyncClient.sequence = []
