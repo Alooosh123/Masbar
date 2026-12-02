@@ -162,6 +162,21 @@ class GeminiChatAdapter:
                 else:
                     error = f"chat_provider_error: transport_{kind}"
                 return ChatReply(text="", provider=f"gemini:{model}", error=error)
+            except httpx.ProxyError as exc:
+                logger.warning("Gemini chat proxy failed: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: proxy_error")
+            except httpx.UnsupportedProtocol as exc:
+                logger.warning("Gemini chat endpoint protocol rejected: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_url")
+            except httpx.DecodingError as exc:
+                logger.warning("Gemini chat response decoding failed: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: decoding_error")
+            except httpx.LocalProtocolError as exc:
+                logger.warning("Gemini chat local protocol failed: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: local_protocol_error")
+            except httpx.CloseError as exc:
+                logger.warning("Gemini chat connection close failed: kind=%s model=%s", type(exc).__name__, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: connection_closed")
             except httpx.RequestError as exc:
                 kind = type(exc).__name__.lower()
                 logger.warning("Gemini chat request failed: kind=%s model=%s", type(exc).__name__, model)
