@@ -111,7 +111,7 @@ def test_openrouter_parser_rejects_non_json_content():
 
 
 
-def test_openrouter_vision_can_use_qwen_multimodal_model(kb):
+def test_openrouter_vision_can_use_active_free_nvidia_multimodal_model(kb):
     settings = Settings(
         vision_provider="openrouter",
         openrouter_api_key="test-openrouter-key",
@@ -122,9 +122,9 @@ def test_openrouter_vision_can_use_qwen_multimodal_model(kb):
 
     assert isinstance(adapter, OpenAIVisionAdapter)
     assert adapter.provider_name == "openrouter"
-    assert adapter.model == "qwen/qwen3.8-27b"
+    assert adapter.model == "nvidia/nemotron-3.5-super-vl:free"
     assert adapter.base_url == "https://openrouter.ai/api/v1"
-    assert adapter.response_format is False
+    assert adapter.response_format is True
 
 
 def test_vision_provider_402_is_reported_as_a_billing_or_credit_issue():
