@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 import { ApiError, api } from "../lib/api";
 import { useAuthUser } from "./AuthContext";
 import {
@@ -328,6 +328,10 @@ export function ChatScreen() {
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [homeVisible, setHomeVisible] = useState(true);
+  const [stagedImage, setStagedImage] = useState<string | null>(null);
+  const [imageConfirmed, setImageConfirmed] = useState(false);
+  const [designPreview, setDesignPreview] = useState<"empty" | "image" | "question" | "loading" | "abstention" | "error" | null>(null);
 
   const messagesRef = useRef<UiMessage[]>([]);
   const sessionRef = useRef<AssistantResponse | null>(null);
@@ -346,6 +350,7 @@ export function ChatScreen() {
   const stopListeningRef = useRef<() => void>(() => undefined);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -621,8 +626,7 @@ export function ChatScreen() {
       setMicError("لم يتم التقاط كلام واضح. اضغط الميكروفون وحاول مرة أخرى أو استخدم الكتابة.");
       return;
     }
-    setDraft("");
-    sendRef.current(transcript);
+    setDraft(transcript);
   }
 
   function stopListening() {
@@ -756,8 +760,33 @@ export function ChatScreen() {
 
   function handleCameraCapture(image: string) {
     setCameraOpen(false);
-    lastImageRef.current = image;
-    void send("", { image, mode: "identify" });
+    setHomeVisible(false);
+    setStagedImage(image);
+    setImageConfirmed(false);
+    setMicError(null);
+  }
+
+  function handleGallerySelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setMicError("اختر ملف صورة صالحًا."); return; }
+    const reader = new FileReader();
+    reader.onload = () => { if (typeof reader.result === "string") { setHomeVisible(false); setStagedImage(reader.result); setImageConfirmed(false); setMicError(null); } };
+    reader.onerror = () => setMicError("تعذر قراءة الصورة. حاول اختيارها مرة أخرى.");
+    reader.readAsDataURL(file);
+  }
+
+  function submitDraft() {
+    const text = draft.trim();
+    if (!text) { setMicError("اكتب سؤالك أولاً قبل إرسال الطلب."); return; }
+    if (stagedImage && !imageConfirmed) { setMicError("أكد الصورة أولاً قبل إرسالها للتحليل."); return; }
+    if (busyRef.current) return;
+    const image = stagedImage;
+    setStagedImage(null);
+    setImageConfirmed(false);
+    setMicError(null);
+    void send(text, image ? { image, mode: "identify" } : undefined);
   }
 
   function resetConversation() {
@@ -768,6 +797,9 @@ export function ChatScreen() {
     setSession(null);
     sessionRef.current = null;
     lastImageRef.current = null;
+    setStagedImage(null);
+    setImageConfirmed(false);
+    setHomeVisible(false);
     setError(null);
     setMicError(null);
     setMessages([]);
@@ -782,6 +814,9 @@ export function ChatScreen() {
     setSession(null);
     sessionRef.current = null;
     lastImageRef.current = null;
+    setStagedImage(null);
+    setImageConfirmed(false);
+    setHomeVisible(false);
     setError(null);
     setMicError(null);
     const restored: UiMessage[] = detail.messages.map((item) => ({
@@ -806,7 +841,7 @@ export function ChatScreen() {
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void send(draft);
+      submitDraft();
     }
   }
 
@@ -834,7 +869,8 @@ export function ChatScreen() {
             <SparkIcon size={21} />
           </span>
           <div className="chat-brand-copy">
-            <strong>مسبار</strong>
+            <strong>مِسبار</strong>
+            <small className="chat-brand-latin">MISBAR · INDUSTRIAL AI</small>
             <small>
               <span className={`chat-status-dot ${online ? "online" : "offline"}`} />
               {health === null
@@ -849,6 +885,7 @@ export function ChatScreen() {
         </div>
 
         <div className="chat-header-actions">
+          <button type="button" className="chat-history-btn chat-home-nav" onClick={() => setHomeVisible(true)}>الرئيسية</button>
           {session && (
             <span className="chat-session-chip" title={session.equipment_model}>
               <b>{shortEquipment(session.equipment_model)}</b>
