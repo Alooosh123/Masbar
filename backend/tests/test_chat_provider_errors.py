@@ -121,6 +121,12 @@ def test_general_chat_reports_transport_and_parsing_failures_separately(
         ("chat_provider_error: transport_readerror", "chat_provider_response_interrupted"),
         ("chat_provider_error: transport_writeerror", "chat_provider_request_send_failed"),
         ("chat_provider_error: transport_proxyerror", "chat_provider_proxy_failed"),
+        ("chat_provider_error: proxy_error", "chat_provider_proxy_failed"),
+        ("chat_provider_error: invalid_url", "chat_provider_invalid_endpoint"),
+        ("chat_provider_error: local_protocol_error", "chat_provider_request_protocol_failed"),
+        ("chat_provider_error: connection_closed", "chat_provider_connection_closed"),
+        ("chat_provider_error: decoding_error", "chat_provider_invalid_response"),
+        ("chat_provider_error: request_unsupportedprotocol", "chat_provider_invalid_endpoint"),
     ],
 )
 def test_general_chat_exposes_specific_safe_transport_failure(
