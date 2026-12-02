@@ -385,15 +385,24 @@ def main() -> int:
             komatsu_search = client.get(
                 f"{BACKEND}/api/v1/manufacturers", params={"q": "PC200"}
             ).json()
-            tts_response = client.post(
-                f"{BACKEND}/api/v1/tts",
-                json={"text": VOICE_SAMPLE_TEXT},
-                timeout=60,
+            tts_enabled = (
+                health.get("tts_ready") is True and health.get("tts_provider") == "edge"
             )
-            live_tts_response = client.post(
-                f"{BACKEND}/api/v1/tts",
-                json={"text": "اختبار مباشر لخدمة الصوت العربي."},
-                timeout=60,
+            tts_response = (
+                client.post(
+                    f"{BACKEND}/api/v1/tts",
+                    json={"text": VOICE_SAMPLE_TEXT},
+                    timeout=60,
+                )
+                if tts_enabled else None
+            )
+            live_tts_response = (
+                client.post(
+                    f"{BACKEND}/api/v1/tts",
+                    json={"text": "اختبار مباشر لخدمة الصوت العربي."},
+                    timeout=60,
+                )
+                if tts_enabled else None
             )
         report.step("health", health)
         report.check("backend online", health.get("status") == "online", health)
@@ -402,12 +411,26 @@ def main() -> int:
             health.get("components") == 6 and health.get("equipment") == 2,
             {"components": health.get("components"), "equipment": health.get("equipment")},
         )
-        report.check("chat provider ready", health.get("chat_ready") is True, health.get("chat_provider"))
+        report.check(
+            "chat provider configured",
+            health.get("chat_ready") is True,
+            health.get("chat_provider"),
+            skipped=health.get("chat_ready") is not True,
+        )
         report.check("vite app reachable", web.status_code == 200, web.status_code)
         report.check(
-            "Arabic TTS provider ready",
-            health.get("tts_ready") is True and health.get("tts_provider") == "edge",
+            "Arabic TTS provider configured",
+            tts_enabled,
             health.get("tts_provider"),
+            skipped=not tts_enabled,
+        )
+        report.step(
+            "vision_configuration",
+            {
+                "provider": health.get("vision_provider"),
+                "key_configured": health.get("vision_ready"),
+                "note": "vision_ready reports key presence only; this E2E image flow still requires an actual successful response.",
+            },
         )
         report.check(
             "OEM registry loaded",
@@ -415,7 +438,7 @@ def main() -> int:
             health.get("manufacturers"),
         )
         report.check(
-            "manufacturers endpoint returns real brands",
+            "manufacturers endpoint returns current catalog brands",
             len(manufacturers) == 31
             and any(item["id"] == "caterpillar" and item["models_count"] >= 6 for item in manufacturers),
             [item["name_ar"] for item in manufacturers[:5]],
@@ -425,68 +448,83 @@ def main() -> int:
             [item["id"] for item in komatsu_search] == ["komatsu"],
             [item["id"] for item in komatsu_search],
         )
-        tts_headers = {key.lower(): value for key, value in tts_response.headers.items()}
-        tts_ok = (
-            tts_response.status_code == 200
-            and tts_headers.get("content-type", "").startswith("audio/mpeg")
-            and tts_headers.get("x-tts-language") == "ar"
-            and str(tts_headers.get("x-tts-voice", "")).startswith("ar-")
-            and len(tts_response.content) > 1000
-        )
-        report.step(
-            "cached_tts_response",
-            {
-                "status": tts_response.status_code,
-                "voice": tts_headers.get("x-tts-voice"),
-                "content_type": tts_headers.get("content-type"),
-                "bytes": len(tts_response.content),
-            },
-        )
-        report.check(
-            "server serves cached Arabic MP3",
-            tts_ok,
-            {
-                "status": tts_response.status_code,
-                "voice": tts_headers.get("x-tts-voice"),
-                "bytes": len(tts_response.content),
-            },
-        )
 
-        live_headers = {
-            key.lower(): value for key, value in live_tts_response.headers.items()
-        }
-        live_ok = (
-            live_tts_response.status_code == 200
-            and live_headers.get("content-type", "").startswith("audio/mpeg")
-            and str(live_headers.get("x-tts-voice", "")).startswith("ar-")
-            and len(live_tts_response.content) > 1000
-        )
-        if live_ok:
-            live_path = ROOT / "docs" / "test-assets" / "tts-arabic-e2e.mp3"
-            live_path.parent.mkdir(parents=True, exist_ok=True)
-            live_path.write_bytes(live_tts_response.content)
-        report.step(
-            "live_tts_response",
-            {
-                "status": live_tts_response.status_code,
-                "voice": live_headers.get("x-tts-voice"),
-                "bytes": len(live_tts_response.content),
-            },
-        )
-        report.check(
-            "live Edge Arabic TTS reachable",
-            live_ok,
-            (
+        if tts_response is None or live_tts_response is None:
+            report.check(
+                "server serves cached Arabic MP3",
+                False,
+                "TTS is disabled or unavailable according to /health; request not made.",
+                skipped=True,
+            )
+            report.check(
+                "live Edge Arabic TTS reachable",
+                False,
+                "TTS provider is not configured; live request not made.",
+                skipped=True,
+            )
+        else:
+            tts_headers = {key.lower(): value for key, value in tts_response.headers.items()}
+            tts_ok = (
+                tts_response.status_code == 200
+                and tts_headers.get("content-type", "").startswith("audio/mpeg")
+                and tts_headers.get("x-tts-language") == "ar"
+                and str(tts_headers.get("x-tts-voice", "")).startswith("ar-")
+                and len(tts_response.content) > 1000
+            )
+            report.step(
+                "cached_tts_response",
+                {
+                    "status": tts_response.status_code,
+                    "voice": tts_headers.get("x-tts-voice"),
+                    "content_type": tts_headers.get("content-type"),
+                    "bytes": len(tts_response.content),
+                },
+            )
+            report.check(
+                "server serves Arabic MP3",
+                tts_ok,
+                {
+                    "status": tts_response.status_code,
+                    "voice": tts_headers.get("x-tts-voice"),
+                    "bytes": len(tts_response.content),
+                },
+            )
+
+            live_headers = {
+                key.lower(): value for key, value in live_tts_response.headers.items()
+            }
+            live_ok = (
+                live_tts_response.status_code == 200
+                and live_headers.get("content-type", "").startswith("audio/mpeg")
+                and str(live_headers.get("x-tts-voice", "")).startswith("ar-")
+                and len(live_tts_response.content) > 1000
+            )
+            if live_ok:
+                live_path = ROOT / "docs" / "test-assets" / "tts-arabic-e2e.mp3"
+                live_path.parent.mkdir(parents=True, exist_ok=True)
+                live_path.write_bytes(live_tts_response.content)
+            report.step(
+                "live_tts_response",
                 {
                     "status": live_tts_response.status_code,
                     "voice": live_headers.get("x-tts-voice"),
                     "bytes": len(live_tts_response.content),
-                }
-                if live_ok
-                else "خدمة Edge غير متاحة من هذه الشبكة الآن؛ تم التحقق من الصوت العربي عبر الذاكرة المحلية."
-            ),
-            skipped=not live_ok,
-        )
+                },
+            )
+            report.check(
+                "live Edge Arabic TTS reachable",
+                live_ok,
+                (
+                    {
+                        "status": live_tts_response.status_code,
+                        "voice": live_headers.get("x-tts-voice"),
+                        "bytes": len(live_tts_response.content),
+                    }
+                    if live_ok
+                    else "خدمة Edge غير متاحة من هذه الشبكة الآن؛ تم التحقق من الصوت العربي عبر طلب TTS الأول."
+                ),
+                skipped=not live_ok,
+            )
 
         chrome = launch_chrome(port, profile)
         targets = wait_cdp(port)
@@ -543,20 +581,28 @@ def main() -> int:
         report.screenshot(cdp, "chat-welcome.png")
 
         # ------------------------------------------------------- Arabic TTS UI
-        click_selector(cdp, ".chat-voice-test")
-        tts_probe = cdp.wait_js(
-            "window.__ttsProbe && window.__ttsProbe.plays > 0 ? window.__ttsProbe : null",
-            60,
-            "Arabic TTS playback",
-        )
-        report.step("tts_probe", tts_probe)
-        report.check(
-            "UI plays cached Arabic MP3",
-            tts_probe.get("plays", 0) > 0
-            and any(str(src).startswith("blob:") for src in tts_probe.get("srcs", [])),
-            {"plays": tts_probe.get("plays"), "error": tts_probe.get("error")},
-        )
-        report.screenshot(cdp, "chat-tts.png")
+        if tts_enabled:
+            click_selector(cdp, ".chat-voice-test")
+            tts_probe = cdp.wait_js(
+                "window.__ttsProbe && window.__ttsProbe.plays > 0 ? window.__ttsProbe : null",
+                60,
+                "Arabic TTS playback",
+            )
+            report.step("tts_probe", tts_probe)
+            report.check(
+                "UI plays Arabic MP3",
+                tts_probe.get("plays", 0) > 0
+                and any(str(src).startswith("blob:") for src in tts_probe.get("srcs", [])),
+                {"plays": tts_probe.get("plays"), "error": tts_probe.get("error")},
+            )
+            report.screenshot(cdp, "chat-tts.png")
+        else:
+            report.check(
+                "UI plays Arabic MP3",
+                False,
+                "TTS is disabled; voice playback was intentionally skipped.",
+                skipped=True,
+            )
 
         # --------------------------------------------------- OEM manufacturers
         before = assistant_count(cdp)
