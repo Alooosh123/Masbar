@@ -35,6 +35,7 @@ import {
   PlayIcon,
   RotateCcwIcon,
   SendIcon,
+  ShieldIcon,
   SparkIcon,
   StopIcon,
   TruckIcon,
@@ -345,7 +346,6 @@ export function ChatScreen() {
   const recognitionRestartTimerRef = useRef<number | null>(null);
   const lastImageRef = useRef<string | null>(null);
   const hasInteractedRef = useRef(false);
-  const sendRef = useRef<(text: string, options?: SendOptions) => void>(() => undefined);
   const startListeningRef = useRef<() => void>(() => undefined);
   const stopListeningRef = useRef<() => void>(() => undefined);
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
@@ -845,7 +845,6 @@ export function ChatScreen() {
     }
   }
 
-  sendRef.current = send;
   startListeningRef.current = startListening;
   stopListeningRef.current = stopListening;
 
