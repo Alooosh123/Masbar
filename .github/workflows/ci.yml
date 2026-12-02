@@ -75,6 +75,8 @@ jobs:
           python-version: "3.12"
       - name: Install smoke test dependency
         run: python -m pip install httpx
+      - name: Compile verification scripts
+        run: python -m py_compile scripts/smoke_api.py scripts/e2e_chat.py scripts/measure_latency.py
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Build production images
