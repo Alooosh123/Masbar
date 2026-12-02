@@ -1124,6 +1124,7 @@ export function ChatScreen() {
             title="فتح الكاميرا"
           >
             <CameraIcon size={22} />
+            <span className="misbar-tool-label">الكاميرا</span>
           </button>
 
           <button type="button" className="chat-tool-btn chat-gallery-btn misbar-tool" onClick={() => galleryInputRef.current?.click()} aria-label="اختيار صورة من المعرض" title="اختر من المعرض"><span aria-hidden="true">▧</span><span className="misbar-tool-label">المعرض</span></button>
@@ -1137,6 +1138,7 @@ export function ChatScreen() {
           >
             {listening ? <StopIcon size={20} /> : <MicIcon size={22} />}
             {listening && <span className="chat-mic-ring" aria-hidden="true" />}
+            <span className="misbar-tool-label">{listening ? "إيقاف" : "اسأل بصوتك"}</span>
           </button>
 
           <textarea
@@ -1149,7 +1151,7 @@ export function ChatScreen() {
             placeholder={
               listening
                 ? "أستمع الآن… تكلّم بالعربية"
-                : "اكتب رسالتك… أو قل: افتح الكاميرا"
+                : "اكتب سؤالك هنا..."
             }
             aria-label="نص الرسالة"
           />
@@ -1161,7 +1163,7 @@ export function ChatScreen() {
             disabled={busy || !draft.trim() || Boolean(stagedImage && !imageConfirmed)}
             aria-label="إرسال الرسالة"
           >
-            {busy ? <span className="chat-spinner" /> : <SendIcon size={20} />}
+            {busy ? <span className="chat-spinner" /> : <><SendIcon size={18} /><span>إرسال وتحليل</span></>}
           </button>
         </div>
 
