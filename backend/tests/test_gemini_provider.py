@@ -170,7 +170,7 @@ async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
     [
         '"Bearer test-gemini-key"',
         "'test-gemini-key'",
-        "Bearer test-\\ngemini-key",
+        "Bearer test-\ngemini-key",
     ],
 )
 async def test_gemini_chat_normalizes_wrapped_or_multiline_key(monkeypatch, pasted_key):
