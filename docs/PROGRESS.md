@@ -111,7 +111,14 @@
 - Docker images + runtime smoke: SUCCESS، بما فيها `/health` ووساطة API من نطاق الواجهة واستعادة الجلسة وسجل التدقيق بعد إعادة تشغيل Backend.
 - لم يُشغّل E2E Chrome الخاص بالكاميرا الوهمية في ذلك التشغيل.
 
-**إضافة التحقق الحالي:** عُدّل CI لتشغيل `scripts/smoke_api.py` ضد Backend داخل Docker. كشف التشغيل الأول أن الاختبار توقع رمز `loto_required` بينما يعيد الحارس الأشد تحفظًا `procedure_not_verified` للبيانات غير المعتمدة. تم تصحيح توقع الاختبار وإعادة إطلاق CI؛ لا تُسجل هذه الإضافة ناجحة حتى يكتمل التشغيل الجديد ويظهر نجاحه.
+**نتيجة إعادة التحقق بعد التصحيح:** تشغيل GitHub Actions رقم [46972794302](https://github.com/Alooosh123/Masbar/actions/runs/46972794302) اكتمل بنجاح على commit `d53f78e36d3131531b1d31a2a3871374e233c2fb`:
+- Backend: **200 passed in 6.60s**.
+- Frontend production build: SUCCESS.
+- Docker image build/runtime smoke: SUCCESS.
+- `scripts/smoke_api.py`: **PASS**؛ تم تحديد `312-5620` كبيانات sample، وتأكيد هوية الفني، ورفض LOTO برمز `safety_not_verified`، ورفض الخطوة برمز `procedure_not_verified`، والامتناع عن العزم التجريبي، والتحقق من سجل التدقيق ورفض رقم قطعة مجهول.
+- اختُبر أيضًا وسيط API من نفس نطاق الواجهة واستعادة الجلسة وسجل التدقيق بعد إعادة تشغيل Backend.
+
+أضيف بعد ذلك إلى CI فحص `py_compile` لسكربتات التحقق الثلاثة، وتشغيل `scripts/measure_latency.py` بوضع `--runs 1` على بيئة لا تملك مفاتيح مزوّد أو فهرس كتيبات، للتأكد من تخطي الاستدعاءات الخارجية. هذا التشغيل الأحدث ينتظر نتيجة CI منفصلة؛ لا تُحسب هذه الإضافات ناجحة حتى تظهر نتيجته.
 
 **حدود يجب عدم الخلط بينها:** اختبارات CI تستخدم `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off` و`MANUAL_SEARCH_ENABLED=false`. هي تثبت منطق الامتناع وسلامة الربط، ولا تثبت اتصال Cohere/Gemini/OpenRouter الحقيقي أو نجاح تحليل صورة حقيقية أو محادثة عامة حية. كما أن `vision_ready` و`chat_ready` مؤشرات إعداد مفاتيح وليست فحص اتصال للمزوّد.
 
