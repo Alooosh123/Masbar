@@ -57,6 +57,7 @@ def build_vision_adapter(kb: KnowledgeBase, settings: Settings):
             model=model,
             timeout_seconds=settings.vision_timeout_seconds,
             response_format=False,
+            provider_name="openrouter",
         )
 
     if provider == "openai":
