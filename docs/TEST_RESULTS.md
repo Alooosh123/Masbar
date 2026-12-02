@@ -30,8 +30,8 @@
 
 هذا التشغيل أثبت البناء والتكامل الأساسي واستعادة الجلسة. لم يشغّل Chrome E2E، ولم يثبت الاتصال الحقيقي بمزوّد خارجي.
 
-التشغيل الأحدث [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) على commit `8f9c39231bb4b65982f8001607fc1c2130bfbc55` اكتمل أيضًا بنجاح:
-- Backend: **200 passed in 7.38s**.
+التشغيل الأحدث [46973784550](https://github.com/Alooosh123/Masbar/actions/runs/46973784550) على commit `be8d8106eb30272b20a8166b06b9ab4cb03b0a78` اكتمل أيضًا بنجاح:
+- Backend: **200 passed in 7.46s**.
 - Frontend production build: SUCCESS.
 - Docker image build/runtime smoke: SUCCESS.
 - فحص `py_compile` للسكربتات `smoke_api.py` و`e2e_chat.py` و`measure_latency.py`: SUCCESS.
@@ -56,14 +56,14 @@
 
 أُضيف تشغيل السكربت إلى Docker CI. أول تشغيل بعد إضافته كشف أن الاختبار يتوقع `loto_required` عند طلب الخطوة، بينما التطبيق يحجبها قبل ذلك باستخدام الرمز الأقوى `procedure_not_verified`. تم تصحيح assertion ليطابق الحارس الفعلي دون تغيير منطق السلامة.
 
-**النتيجة الفعلية في التشغيل الأحدث:** التشغيل [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) اكتمل بحالة SUCCESS. أظهر سجل Docker:
+**النتيجة الفعلية في التشغيل الأحدث:** التشغيل [46973784550](https://github.com/Alooosh123/Masbar/actions/runs/46973784550) اكتمل بحالة SUCCESS. أظهر سجل Docker:
 - `[PASS] Current sample-data safety flow completed successfully.`
 - `[PASS] Identification confirmed; LOTO, steps, and sample torque stayed blocked.`
 - طلب LOTO أعاد HTTP 409 مع `safety_not_verified`.
 - طلب الخطوة أعاد HTTP 409 مع `procedure_not_verified`.
 - سجل التدقيق شمل `component_identified` و`part_confirmed` و`safety_gate_blocked_unverified_source` و`torque_abstained_unverified_source`.
 - سجل التدقيق شمل أيضًا `torque_abstained_unverified_source`، بما يؤكد تسجيل الامتناع عن العزم التجريبي.
-- في التشغيل الأحدث: Backend **200 passed in 7.38s**، وFrontend build وDocker runtime smoke وpy_compile وقياس التخطي نجحت.
+- في التشغيل الأحدث: Backend **200 passed in 7.46s**، وFrontend build وDocker runtime smoke وpy_compile وقياس التخطي نجحت.
   
 هذا يثبت التدفق الخادمي الآمن للبيانات التجريبية داخل Docker، وليس أداء VLM حقيقيًا أو اختبار واجهة Chrome على كاميرا فعلية.
 
@@ -120,7 +120,7 @@
 
 إذا كان المفتاح غير مهيأ، يتخطى السكربت استدعاء المزود ويذكر ذلك في جدول القياس. مؤشرات `vision_ready` و`chat_ready` تعني وجود إعداد المفتاح فقط، ولا تثبت نجاح الاتصال الفعلي.
 
-**الحالة:** الأداة أُضيفت واجتازت التجميع والتشغيل في CI. أثبت التشغيل [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) أنها تتخطى identify/chat عند غياب مفاتيح المزوّد، وتتخطى BM25 عند غياب الفهرس. لم تُشغّل على بيئة مزود حقيقية، لذلك لا توجد أرقام Latency خارجية موثقة في هذا التقرير.
+**الحالة:** الأداة أُضيفت واجتازت التجميع والتشغيل في CI. أثبت التشغيل [46973784550](https://github.com/Alooosh123/Masbar/actions/runs/46973784550) أنها تتخطى identify/chat عند غياب مفاتيح المزوّد، وتتخطى BM25 عند غياب الفهرس. لم تُشغّل على بيئة مزود حقيقية، لذلك لا توجد أرقام Latency خارجية موثقة في هذا التقرير.
 
 ## 7. قيود بيئة CI وما لم يتم إثباته
 
