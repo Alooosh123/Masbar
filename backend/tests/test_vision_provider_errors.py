@@ -11,7 +11,7 @@ from app.deps import get_chat_service
     [
         ("vision_provider_error: http_401", "vision_provider_auth_failed", False),
         ("vision_provider_error: http_403", "vision_provider_access_denied", False),
-        ("vision_provider_error: http_404", "vision_model_not_found", False),
+        ("vision_provider_error: http_404", "vision_model_endpoint_unavailable", False),
         ("vision_provider_error: http_429", "vision_provider_rate_limited", True),
         ("vision_provider_http_503", "vision_provider_unavailable", True),
         ("vision_provider_timeout", "vision_provider_timeout", True),
