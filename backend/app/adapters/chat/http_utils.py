@@ -5,7 +5,7 @@ import re
 import httpx
 
 _OUTER_QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’"}
-_ENV_ASSIGNMENT_RE = re.compile(r"^(?:GEMINI_API_KEY|COHERE_API_KEY|API_KEY)\s*=\s*", re.IGNORECASE)
+_ENV_ASSIGNMENT_RE = re.compile(r"^(?:GEMINI_API_KEY|COHERE_API_KEY|OPENROUTER_API_KEY|API_KEY)\s*=\s*", re.IGNORECASE)
 _BEARER_PREFIX_RE = re.compile(r"^Bearer\s*:?[ \t\r\n]+", re.IGNORECASE)
 
 
