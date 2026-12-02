@@ -1,5 +1,5 @@
 from app.adapters.chat.cohere_chat import CohereChatAdapter
-from app.adapters.chat.factory import build_chat_adapter
+from app.adapters.chat.factory import build_chat_adapter, chat_is_configured
 from app.core.config import Settings
 
 
