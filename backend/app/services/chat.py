@@ -194,10 +194,16 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "تعذر الوصول إلى مزوّد المحادثة عبر وسيط الشبكة المستخدم في الخادم. راجع إعدادات الاتصال الصادر.",
             True,
         )
+    if "missing_auth_key" in value:
+        return (
+            "chat_provider_missing_auth_key",
+            "مفتاح مزوّد المحادثة غير مضبوط في إعدادات الخادم. تحقّق من GEMINI_API_KEY أو COHERE_API_KEY بحسب قيمة CHAT_PROVIDER، وأدخل المفتاح في متغير Railway من دون إرساله في المحادثة.",
+            False,
+        )
     if "invalid_auth_header" in value:
         return (
             "chat_provider_invalid_auth_header",
-            "صيغة ترويسة المصادقة غير صالحة قبل إرسال الطلب. راجع قيمة مفتاح المزوّد في إعدادات الخادم: المفتاح وحده في سطر واحد، من دون علامات اقتباس أو محارف إضافية. لا ترسل المفتاح هنا.",
+            "قيمة مفتاح المزوّد لا تطابق صيغة ترويسة Bearer المسموح بها. أزل علامات الاقتباس وأي نص إضافي؛ ويستطيع الخادم الآن تنظيف المسافات وفواصل الأسطر تلقائيًا. لا تشارك المفتاح في المحادثة.",
             False,
         )
     if "unsupportedprotocol" in value or "invalid_url" in value:
