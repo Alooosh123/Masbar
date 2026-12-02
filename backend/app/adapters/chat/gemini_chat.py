@@ -121,15 +121,52 @@ class GeminiChatAdapter:
             return ChatReply(
                 text="", provider=f"gemini:{model}", error="chat_provider_error: timeout"
             )
-        except (httpx.RequestError, ValueError, TypeError):
-            logger.warning("Gemini chat request or response parsing failed for model %s", model)
-            return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: unavailable"
+        except httpx.ConnectError as exc:
+            logger.warning(
+                "Gemini chat connection failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
             )
-        except Exception:
-            logger.warning("Gemini chat failed unexpectedly for model %s", model)
             return ChatReply(
-                text="", provider=f"gemini:{model}", error="chat_provider_error: unexpected"
+                text="", provider=f"gemini:{model}", error="chat_provider_error: connect_error"
+            )
+        except httpx.TransportError as exc:
+            logger.warning(
+                "Gemini chat transport failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"gemini:{model}", error="chat_provider_error: protocol_error"
+            )
+        except httpx.RequestError as exc:
+            logger.warning(
+                "Gemini chat request failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"gemini:{model}", error="chat_provider_error: protocol_error"
+            )
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "Gemini chat response parsing failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_response"
+            )
+        except Exception as exc:
+            logger.warning(
+                "Gemini chat failed unexpectedly: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="",
+                provider=f"gemini:{model}",
+                error=f"chat_provider_error: unexpected_{type(exc).__name__.lower()}",
             )
 
         reply_text = _extract_text(data)

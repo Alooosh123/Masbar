@@ -88,3 +88,27 @@ def test_general_chat_missing_provider_is_configuration_error_not_abstention(cli
     assert body["error"]["retryable"] is False
     assert body["abstained"] is False
     assert body["abstention"] is None
+
+
+@pytest.mark.parametrize(
+    ("provider_error", "expected_code"),
+    [
+        ("chat_provider_error: connect_error", "chat_provider_connection_failed"),
+        ("chat_provider_error: protocol_error", "chat_provider_transport_failed"),
+        ("chat_provider_error: invalid_response", "chat_provider_invalid_response"),
+        ("chat_provider_error: unexpected_runtimeerror", "chat_provider_internal_error"),
+    ],
+)
+def test_general_chat_reports_transport_and_parsing_failures_separately(
+    client, monkeypatch, provider_error, expected_code
+):
+    service = get_chat_service()
+    monkeypatch.setattr(service, "chat", FailedProvider(provider_error))
+
+    response = client.post("/api/v1/chat", json={"message": "مرحبًا"})
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["error"]["code"] == expected_code
+    assert body["error"]["retryable"] is True
+    assert "secret" not in body["message_ar"].lower()

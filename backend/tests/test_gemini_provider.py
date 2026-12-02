@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.adapters.chat.factory import build_chat_adapter, chat_is_configured
+from app.adapters.chat.cohere_chat import CohereChatAdapter
 from app.adapters.chat.gemini_chat import GeminiChatAdapter
 from app.adapters.vision.factory import build_vision_adapter
 from app.adapters.vision.openai_vlm import OpenAIVisionAdapter
@@ -234,3 +235,32 @@ async def test_gemini_vision_sends_bearer_and_inline_image_and_rejects_unknown_p
     assert result.part_number is None
     assert result.error == "part_number_not_in_candidates"
     assert result.provider == "gemini:gemini-test-vision"
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_reports_connection_failure_without_leaking_exception_details(monkeypatch):
+    FakeAsyncClient.exception = httpx.ConnectError("private host and credential details")
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert reply.error == "chat_provider_error: connect_error"
+    assert "private host" not in reply.error
+    assert "test-gemini-key" not in reply.error
+    FakeAsyncClient.exception = None
+
+
+@pytest.mark.asyncio
+async def test_cohere_chat_reports_connection_failure_without_leaking_exception_details(monkeypatch):
+    FakeAsyncClient.exception = httpx.ConnectError("private host and credential details")
+    monkeypatch.setattr("app.adapters.chat.cohere_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = CohereChatAdapter(api_key="test-cohere-key")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert reply.error == "chat_provider_error: connect_error"
+    assert "private host" not in reply.error
+    assert "test-cohere-key" not in reply.error
+    FakeAsyncClient.exception = None
