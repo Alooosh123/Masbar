@@ -115,6 +115,7 @@ jobs:
           wait_for_backend
 
           python scripts/smoke_api.py --base-url http://127.0.0.1:8010
+          python scripts/measure_latency.py --base-url http://127.0.0.1:8010 --runs 1
 
           docker compose exec -T backend python - <<'PY'
           import json
