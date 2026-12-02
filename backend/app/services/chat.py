@@ -65,7 +65,7 @@ def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
     if status_code == 402:
         return (
             "vision_provider_payment_required",
-            "تعذّر تحليل الصورة لأن رصيد حساب OpenRouter أو حد الإنفاق للمفتاح غير كافٍ (HTTP 402). هذا ليس خطأ في الصورة أو صيغة الطلب. أضف رصيدًا أو ارفع حد الإنفاق للمفتاح من إعدادات OpenRouter، ثم أعد المحاولة.",
+            "تعذّر تحليل الصورة لأن رصيد حساب OpenRouter أو حد الإنفاق للمفتاح غير كافٍ (HTTP 402). المشكلة مرتبطة بحدود الرصيد أو الإنفاق وليست بتوافق الصورة أو النموذج. أضف رصيدًا أو ارفع حد الإنفاق للمفتاح من إعدادات OpenRouter، ثم أعد المحاولة.",
             False,
         )
     if status_code == 403:
