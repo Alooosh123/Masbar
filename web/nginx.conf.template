@@ -8,12 +8,21 @@ server {
     gzip on;
     gzip_types text/plain text/css application/javascript application/json image/svg+xml;
 
-    # Keep browser traffic on the frontend origin; forward API calls privately.
+    # Resolve Railway private service DNS at request time. The backend's private
+    # address can change during a deployment while this frontend stays running.
+    resolver ${BACKEND_DNS_RESOLVER} valid=10s ipv6=on;
+    resolver_timeout 5s;
+
+    # Keep browser traffic on the frontend origin; dynamically resolve the
+    # private backend hostname instead of pinning its IP at Nginx startup.
     location /api/ {
         # Manual index JSON imports can exceed nginx's 1 MiB default; backend enforces a 15 MiB cap.
         client_max_body_size 20m;
-        proxy_pass ${BACKEND_UPSTREAM};
+        set $backend_upstream "${BACKEND_UPSTREAM}";
+        proxy_pass $backend_upstream;
         proxy_http_version 1.1;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -21,13 +30,17 @@ server {
     }
 
     location = /health {
-        proxy_pass ${BACKEND_UPSTREAM}/health;
+        set $backend_health "${BACKEND_UPSTREAM}/health";
+        proxy_pass $backend_health;
         proxy_http_version 1.1;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
         proxy_set_header Host $host;
     }
 
     location /ws/ {
-        proxy_pass ${BACKEND_UPSTREAM};
+        set $backend_upstream "${BACKEND_UPSTREAM}";
+        proxy_pass $backend_upstream;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -55,7 +68,7 @@ server {
     }
 
     # Vite assets are content-hashed, so immutable caching is safe for these files.
-    location ~* \.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$ {
+    location ~* \\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$ {
         expires 7d;
         add_header Cache-Control "public, max-age=604800, immutable";
     }
