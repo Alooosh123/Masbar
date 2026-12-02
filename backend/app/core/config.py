@@ -73,8 +73,8 @@ class Settings(BaseSettings):
     cohere_vision_model: str = "command-a-plus-05-2026"
 
     # General conversation (separate from the safety-critical vision adapter)
-    chat_provider: str = "cohere"
-    chat_model: str = "command-a-plus-05-2026"
+    chat_provider: str = "openrouter"
+    chat_model: str = "qwen/qwen3.8-27b"
     chat_timeout_seconds: float = 45.0
 
     # Arabic text-to-speech (neural voices only)

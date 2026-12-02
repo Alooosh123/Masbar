@@ -70,18 +70,20 @@ class OpenAIVisionAdapter:
 
         payload: dict[str, Any] = {
             "model": self.model,
-            "temperature": 0,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {
                     "role": "user",
                     "content": [
                         {"type": "text", "text": user_text},
-                        {"type": "image_url", "image_url": {"url": image_url, "detail": "high"}},
+                        {"type": "image_url", "image_url": {"url": image_url}},
                     ],
                 },
             ],
         }
+        # OpenRouter and the selected Qwen model support JSON mode, but keep
+        # the provider-independent request minimal and let the strict prompt
+        # + parser validate the JSON response.
         if self.response_format:
             payload["response_format"] = {"type": "json_object"}
 

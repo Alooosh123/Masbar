@@ -1792,8 +1792,8 @@ class ChatService:
             return ChatResponse(
                 message_ar=(
                     "وصلت الصورة إلى التطبيق، لكن خدمة فهم الصور غير مهيأة. "
-                    "أضف GEMINI_API_KEY أو COHERE_API_KEY إلى إعدادات الخادم، وتأكد من ضبط CHAT_PROVIDER ونموذج الصور "
-                    "على نموذج يدعم الصور، ثم أعد تشغيل Backend."
+                    "تحقق من مفتاح مزوّد المحادثة المحدد في CHAT_PROVIDER ونموذج الصور في إعدادات الخادم، "
+                    "ثم أعد المحاولة."
                 ),
                 source="system",
                 session=self._safe_session(session),
