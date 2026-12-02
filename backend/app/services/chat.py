@@ -170,7 +170,31 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "انتهت مهلة انتظار رد مزوّد المحادثة. تحقق من الاتصال ثم أعد المحاولة.",
             True,
         )
-    if any(kind in value for kind in ("connect_error", "network_error", "ssl_error", "proxy_error")):
+    if "remoteprotocolerror" in value or "remote_protocol_error" in value:
+        return (
+            "chat_provider_remote_disconnected",
+            "أغلق مزوّد المحادثة الاتصال قبل إكمال الإجابة. قد يكون الانقطاع من جهة المزوّد أو من مسار الشبكة بين الخادم والمزوّد.",
+            True,
+        )
+    if "readerror" in value or "read_error" in value:
+        return (
+            "chat_provider_response_interrupted",
+            "بدأ استلام إجابة المزوّد ثم انقطع تدفق البيانات قبل اكتماله. لم أعرض ردًا ناقصًا.",
+            True,
+        )
+    if "writeerror" in value or "write_error" in value:
+        return (
+            "chat_provider_request_send_failed",
+            "تعذر إرسال الطلب كاملًا إلى مزوّد المحادثة بسبب انقطاع في نقل البيانات.",
+            True,
+        )
+    if "proxyerror" in value or "proxy_error" in value:
+        return (
+            "chat_provider_proxy_failed",
+            "تعذر الوصول إلى مزوّد المحادثة عبر وسيط الشبكة المستخدم في الخادم. راجع إعدادات الاتصال الصادر.",
+            True,
+        )
+    if any(kind in value for kind in ("connect_error", "network_error", "ssl_error")):
         return (
             "chat_provider_connection_failed",
             "تعذر إنشاء اتصال بين الخادم ومزوّد المحادثة. افحص اتصال الخادم الصادر وإعداد DNS/TLS وعنوان API، ثم أعد المحاولة.",
@@ -179,7 +203,7 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
     if any(kind in value for kind in ("protocol_error", "read_error", "write_error")):
         return (
             "chat_provider_transport_failed",
-            "بدأ الاتصال بمزوّد المحادثة لكن انقطع تبادل البيانات أو تعذرت قراءته. افحص استقرار الاتصال ثم أعد المحاولة.",
+            "تعذر إكمال نقل البيانات بين الخادم ومزوّد المحادثة. لم يتم عرض رد ناقص أو غير مكتمل.",
             True,
         )
     if any(kind in value for kind in ("invalid_response", "decoding_error", "valueerror", "typeerror")):
@@ -1677,8 +1701,31 @@ class ChatService:
                     "retryable": retryable,
                 },
             )
+
+        # Model output is untrusted. Never render internal analysis, control tokens,
+        # prompt fragments, or malformed responses in the general chat UI.
+        safe_text = sanitize_user_facing_text(reply.text)
+        if not safe_text:
+            message_ar = (
+                "وصل رد من المساعد بصيغة غير مناسبة للعرض، لذلك لم أعرضه. "
+                "أعد صياغة سؤالك بجملة قصيرة وحاول مرة أخرى."
+            )
+            logger.warning("General chat provider output rejected: reason=unsafe_or_malformed")
+            return ChatResponse(
+                status="error",
+                message_ar=message_ar,
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                error={
+                    "code": "chat_provider_invalid_response",
+                    "message": message_ar,
+                    "retryable": True,
+                },
+            )
+
         return ChatResponse(
-            message_ar=reply.text.strip(),
+            message_ar=safe_text,
             source="general",
             session=self._safe_session(session),
             quick_replies=self._base_quick_replies(session),
