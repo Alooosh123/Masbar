@@ -30,6 +30,16 @@
 
 هذا التشغيل أثبت البناء والتكامل الأساسي واستعادة الجلسة. لم يشغّل Chrome E2E، ولم يثبت الاتصال الحقيقي بمزوّد خارجي.
 
+التشغيل الأحدث [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) على commit `8f9c39231bb4b65982f8001607fc1c2130bfbc55` اكتمل أيضًا بنجاح:
+- Backend: **200 passed in 7.38s**.
+- Frontend production build: SUCCESS.
+- Docker image build/runtime smoke: SUCCESS.
+- فحص `py_compile` للسكربتات `smoke_api.py` و`e2e_chat.py` و`measure_latency.py`: SUCCESS.
+- `scripts/smoke_api.py`: PASS، ورفض صريح لـ LOTO والخطوات، والامتناع عن قيمة العزم التجريبية.
+- `scripts/measure_latency.py`: اشتغل بنجاح، وتخطى identify/chat لعدم وجود مفاتيح مهيأة في بيئة CI، وتخطى BM25 لعدم وجود فهرس؛ لم ينشئ أرقام زمن غير مقاسة.
+
+لا يشمل هذا التشغيل تنفيذ Chrome E2E كاملًا، ولا اتصالًا حيًا بمزود AI خارجي.
+
 ## 2. اختبار API للسلوك الآمن الحالي
 
 تم تحديث `scripts/smoke_api.py` لإجراء السيناريو التالي ضد Backend عامل:
