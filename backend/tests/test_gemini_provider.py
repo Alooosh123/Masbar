@@ -303,7 +303,8 @@ async def test_chat_adapters_preserve_transport_exception_type_safely(
 
 
 @pytest.mark.asyncio
-# A transient disconnect must be recovered without returning the upstream exception.\nasync def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(monkeypatch):
+# A transient disconnect must be recovered without returning the upstream exception.
+async def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(monkeypatch):
     FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     FakeAsyncClient.sequence = [
