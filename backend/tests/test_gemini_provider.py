@@ -166,14 +166,17 @@ async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "pasted_key",
+    ("pasted_key", "expected_key"),
     [
-        '"Bearer test-gemini-key"',
-        "'test-gemini-key'",
-        "Bearer test-\ngemini-key",
+        ('"Bearer test-gemini-key"', "test-gemini-key"),
+        ("'test-gemini-key'", "test-gemini-key"),
+        ("Bearer test-\ngemini-key", "test-gemini-key"),
+        ('GEMINI_API_KEY="test-gemini-key"', "test-gemini-key"),
+        ('  GEMINI_API_KEY = "Bearer test-gemini-key"  ', "test-gemini-key"),
+        ("test:key$opaque", "test:key$opaque"),
     ],
 )
-async def test_gemini_chat_normalizes_wrapped_or_multiline_key(monkeypatch, pasted_key):
+async def test_gemini_chat_normalizes_common_copied_key_formats(monkeypatch, pasted_key, expected_key):
     FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     FakeAsyncClient.sequence = []
@@ -186,7 +189,7 @@ async def test_gemini_chat_normalizes_wrapped_or_multiline_key(monkeypatch, past
     reply = await adapter.reply("مرحبًا")
 
     assert reply.text == "أهلًا بك."
-    assert FakeAsyncClient.calls[-1]["headers"]["Authorization"] == "Bearer test-gemini-key"
+    assert FakeAsyncClient.calls[-1]["headers"]["Authorization"] == f"Bearer {expected_key}"
 
 
 @pytest.mark.asyncio
@@ -218,7 +221,7 @@ async def test_gemini_chat_rejects_invalid_key_before_building_http_request(monk
     FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
-    adapter = GeminiChatAdapter(api_key="invalid:key")
+    adapter = GeminiChatAdapter(api_key="invalid\x00key")
 
     reply = await adapter.reply("مرحبًا")
 

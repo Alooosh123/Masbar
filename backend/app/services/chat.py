@@ -200,10 +200,16 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "مفتاح مزوّد المحادثة غير مضبوط في إعدادات الخادم. تحقّق من GEMINI_API_KEY أو COHERE_API_KEY بحسب قيمة CHAT_PROVIDER، وأدخل المفتاح في متغير Railway من دون إرساله في المحادثة.",
             False,
         )
+    if "proxy_auth_header" in value:
+        return (
+            "chat_provider_proxy_header_failed",
+            "ترويسة المصادقة الخاصة بوسيط الشبكة غير صالحة. افحص إعداد HTTP_PROXY أو HTTPS_PROXY في بيئة الخادم، ولا تغيّر مفتاح Gemini.",
+            False,
+        )
     if "invalid_auth_header" in value:
         return (
             "chat_provider_invalid_auth_header",
-            "قيمة مفتاح المزوّد لا تطابق صيغة ترويسة Bearer المسموح بها. أزل علامات الاقتباس وأي نص إضافي؛ ويستطيع الخادم الآن تنظيف المسافات وفواصل الأسطر تلقائيًا. لا تشارك المفتاح في المحادثة.",
+            "تعذّر تكوين ترويسة Authorization من قيمة المفتاح. أزل أي نص خارج المفتاح؛ الخادم ينظف الآن علامات الاقتباس الخارجية والمسافات وبادئة Bearer وصيغة GEMINI_API_KEY= تلقائيًا. لا تشارك المفتاح في المحادثة.",
             False,
         )
     if "unsupportedprotocol" in value or "invalid_url" in value:
@@ -212,10 +218,16 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "عنوان خدمة المحادثة غير صالح أو يستخدم بروتوكول اتصال غير مدعوم. راجع عنوان API المحدد للمزوّد.",
             False,
         )
+    if "proxy_auth_header" in value:
+        return (
+            "chat_provider_proxy_header_failed",
+            "ترويسة المصادقة الخاصة بوسيط الشبكة غير صالحة. افحص إعداد HTTP_PROXY أو HTTPS_PROXY في بيئة الخادم، ولا تغيّر مفتاح Gemini.",
+            False,
+        )
     if "localprotocolerror" in value or "local_protocol_error" in value:
         return (
             "chat_provider_request_protocol_failed",
-            "تعذر تجهيز طلب HTTP صالح قبل الإرسال. راجع صيغة مفتاح المزوّد وعنوان API وإعداد وسيط الشبكة في الخادم.",
+            "فشل تجهيز إحدى ترويسات HTTP محليًا قبل الإرسال. هذا ليس رفضًا من Gemini للمفتاح؛ افحص إعدادات الاتصال الصادر والوسيط في الخادم.",
             True,
         )
     if "closeerror" in value or "connection_closed" in value:
