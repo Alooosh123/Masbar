@@ -264,3 +264,29 @@ async def test_cohere_chat_reports_connection_failure_without_leaking_exception_
     assert "private host" not in reply.error
     assert "test-cohere-key" not in reply.error
     FakeAsyncClient.exception = None
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider_module", "adapter"),
+    [
+        ("gemini_chat", GeminiChatAdapter),
+        ("cohere_chat", CohereChatAdapter),
+    ],
+)
+async def test_chat_adapters_preserve_transport_exception_type_safely(
+    monkeypatch, provider_module, adapter
+):
+    FakeAsyncClient.exception = httpx.RemoteProtocolError("private transport detail")
+    monkeypatch.setattr(
+        f"app.adapters.chat.{provider_module}.httpx.AsyncClient", FakeAsyncClient
+    )
+    instance = adapter(api_key="test-provider-key")
+
+    reply = await instance.reply("مرحبًا")
+
+    assert reply.error == "chat_provider_error: transport_remoteprotocolerror"
+    assert "private transport detail" not in reply.error
+    assert "test-provider-key" not in reply.error
+    FakeAsyncClient.exception = None
