@@ -1085,6 +1085,7 @@ export function ChatScreen() {
       </main>
 
       {!homeVisible && <footer className="chat-composer">
+        <div className="misbar-composer-heading"><strong>ما الذي تريد معرفته عن هذه القطعة؟</strong><span>اكتب سؤالك أو سجّله صوتياً، ثم أرسله بنفسك</span></div>
         {stagedImage && <section className="misbar-staged-image" aria-label="معاينة الصورة قبل الإرسال"><img src={stagedImage} alt="معاينة الصورة المختارة" /><div className="misbar-staged-copy"><strong>معاينة الصورة</strong><span>{imageConfirmed ? "تم تأكيد الصورة — اكتب سؤالك ثم أرسل." : "راجع الصورة واضغط تأكيد الصورة قبل الإرسال."}</span><div className="misbar-staged-actions"><button type="button" onClick={() => setImageConfirmed(true)} disabled={imageConfirmed}>تأكيد الصورة</button><button type="button" onClick={() => { setStagedImage(null); setImageConfirmed(false); }}>حذف</button><button type="button" onClick={() => setCameraOpen(true)}>استبدال</button><button type="button" onClick={() => galleryInputRef.current?.click()}>من المعرض</button></div></div></section>}
         <input ref={galleryInputRef} className="misbar-visually-hidden" type="file" accept="image/*" onChange={handleGallerySelect} />
 
@@ -1125,7 +1126,7 @@ export function ChatScreen() {
             <CameraIcon size={22} />
           </button>
 
-          <button type="button" className="chat-tool-btn chat-gallery-btn" onClick={() => galleryInputRef.current?.click()} aria-label="اختيار صورة من المعرض" title="اختر من المعرض"><span aria-hidden="true">▧</span></button>
+          <button type="button" className="chat-tool-btn chat-gallery-btn misbar-tool" onClick={() => galleryInputRef.current?.click()} aria-label="اختيار صورة من المعرض" title="اختر من المعرض"><span aria-hidden="true">▧</span><span className="misbar-tool-label">المعرض</span></button>
 
           <button
             type="button"
