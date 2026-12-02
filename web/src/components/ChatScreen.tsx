@@ -944,6 +944,34 @@ export function ChatScreen() {
       </header>
 
       <main className="chat-main" aria-live="polite">
+        {homeVisible ? (
+          <section className="misbar-home" dir="rtl">
+            <div className="misbar-hero-grid"><div className="misbar-hero-copy">
+              <span className="misbar-kicker"><span className="misbar-kicker-dot" /> مساعد الصيانة الصناعية الذكي</span>
+              <h1>اعرف قطعتك<br /><span>واسأل مِسبار</span></h1>
+              <p className="misbar-welcome">أهلاً بك في مِسبار! أنا مساعدك الذكي في مجال الصيانة، كيف أقدر أساعدك اليوم؟</p>
+              <p className="misbar-description">افحص المكوّنات الصناعية، اطرح أسئلتك كتابةً أو صوتاً، واطّلع على المعلومات الفنية المتاحة ومراجعها.</p>
+              <div className="misbar-hero-actions"><button type="button" className="misbar-primary-action" onClick={() => { setHomeVisible(false); setCameraOpen(true); }}><CameraIcon size={19} /> ابدأ فحص قطعة</button><button type="button" className="misbar-secondary-action" onClick={() => setHomeVisible(false)}><SparkIcon size={18} /> افتح المحادثة الذكية</button></div>
+            </div><div className="misbar-hero-art" aria-hidden="true"><div className="misbar-orbit orbit-one" /><div className="misbar-orbit orbit-two" /><div className="misbar-core-mark"><SparkIcon size={54} /></div><span className="misbar-art-tag tag-top">VISION ANALYSIS</span><span className="misbar-art-tag tag-bottom">SAFETY FIRST</span></div></div>
+            <section className="misbar-how-section"><div className="misbar-section-heading"><span>رحلة فحص واضحة</span><h2>من الصورة إلى المعلومة</h2></div><div className="misbar-steps-grid">
+              <article className="misbar-info-card"><span className="misbar-step-number">01</span><CameraIcon size={22} /><h3>صوّر القطعة</h3><p>التقط صورة واضحة أو اختر صورة من جهازك.</p></article>
+              <article className="misbar-info-card"><span className="misbar-step-number">02</span><MicIcon size={22} /><h3>اكتب أو تحدّث</h3><p>اكتب سؤالك أو سجّله صوتياً وراجعه قبل الإرسال.</p></article>
+              <article className="misbar-info-card"><span className="misbar-step-number">03</span><ShieldIcon size={22} /><h3>راجع النتيجة</h3><p>اطّلع على التحذيرات أولاً، ثم المعلومات ومصدرها عند توفره.</p></article>
+            </div></section>
+            <section className="misbar-features-grid" aria-label="مميزات مسبار"><article><ShieldIcon size={21} /><div><strong>السلامة أولاً</strong><p>إبراز تحذيرات السلامة قبل خطوات الصيانة.</p></div></article><article><CameraIcon size={21} /><div><strong>تحليل بصري</strong><p>عرض ما يمكن استخلاصه من الصورة بوضوح.</p></div></article><article><AlertIcon size={21} /><div><strong>لا تخمين</strong><p>تمييز المعلومات غير المؤكدة وعدم تقديم ما لا يدعمه المصدر.</p></div></article></section>
+            <section className="misbar-preview-lab"><div className="misbar-section-heading"><span>للمراجعة والتجربة</span><h2>حالات الواجهة الست</h2></div><p>هذه معاينة تصميمية محلية فقط؛ لا ترسل طلبات إلى الخادم ولا تغيّر بيانات أو نتائج مِسبار.</p>
+              <div className="misbar-state-pills"><button type="button" className={designPreview === "empty" ? "active" : ""} onClick={() => setDesignPreview("empty")}>لا توجد صورة</button><button type="button" className={designPreview === "image" ? "active" : ""} onClick={() => setDesignPreview("image")}>معاينة الصورة</button><button type="button" className={designPreview === "question" ? "active" : ""} onClick={() => setDesignPreview("question")}>السؤال فارغ</button><button type="button" className={designPreview === "loading" ? "active" : ""} onClick={() => setDesignPreview("loading")}>انتظار التحليل</button><button type="button" className={designPreview === "abstention" ? "active" : ""} onClick={() => setDesignPreview("abstention")}>امتناع آمن</button><button type="button" className={designPreview === "error" ? "active" : ""} onClick={() => setDesignPreview("error")}>حالة خطأ</button></div>
+              {designPreview && <div className="misbar-preview-card" role="status"><div className="misbar-preview-card-head"><strong>معاينة شكل الحالة</strong><button type="button" onClick={() => setDesignPreview(null)}>إغلاق</button></div>
+                {designPreview === "empty" && <div className="misbar-preview-empty"><CameraIcon size={25} /><strong>لم يتم اختيار صورة بعد</strong><span>افتح الكاميرا أو اختر صورة من المعرض لبدء الفحص.</span></div>}
+                {designPreview === "image" && <div className="misbar-preview-empty"><CameraIcon size={25} /><strong>معاينة الصورة بانتظار التأكيد</strong><span>تظهر الصورة هنا، ويمكن حذفها أو استبدالها قبل المتابعة.</span><span className="misbar-preview-tag">لم يتم الإرسال</span></div>}
+                {designPreview === "question" && <div className="misbar-preview-empty"><MicIcon size={25} /><strong>ما الذي تريد معرفته عن القطعة؟</strong><span>اكتب سؤالك قبل تفعيل زر الإرسال.</span></div>}
+                {designPreview === "loading" && <div className="misbar-preview-empty"><span className="misbar-demo-spinner" /><strong>جارٍ تحليل الطلب</strong><span>يرجى الانتظار حتى تكتمل المعالجة.</span></div>}
+                {designPreview === "abstention" && <div className="misbar-preview-alert"><ShieldIcon size={24} /><div><strong>امتنع مِسبار عن تقديم إجابة غير موثقة</strong><p>لا تتوفر معلومات موثوقة كافية. لن تظهر خطوات صيانة غير مستندة إلى مصدر.</p></div></div>}
+                {designPreview === "error" && <div className="misbar-preview-error"><AlertIcon size={22} /><div><strong>تعذر إكمال الطلب</strong><p>حدث خطأ أثناء المعالجة. يمكنك إعادة المحاولة لاحقاً.</p></div></div>}
+              </div>}
+            </section>
+          </section>
+        ) : (
         <div className="chat-thread">
           {messages.map((message) => {
             const showSessionCards =
@@ -1054,9 +1082,13 @@ export function ChatScreen() {
 
           <div ref={scrollAnchorRef} />
         </div>
+        )}
       </main>
 
-      <footer className="chat-composer">
+      {!homeVisible && <footer className="chat-composer">
+        {stagedImage && <section className="misbar-staged-image" aria-label="معاينة الصورة قبل الإرسال"><img src={stagedImage} alt="معاينة الصورة المختارة" /><div className="misbar-staged-copy"><strong>معاينة الصورة</strong><span>{imageConfirmed ? "تم تأكيد الصورة — اكتب سؤالك ثم أرسل." : "راجع الصورة واضغط تأكيد الصورة قبل الإرسال."}</span><div className="misbar-staged-actions"><button type="button" onClick={() => setImageConfirmed(true)} disabled={imageConfirmed}>تأكيد الصورة</button><button type="button" onClick={() => { setStagedImage(null); setImageConfirmed(false); }}>حذف</button><button type="button" onClick={() => setCameraOpen(true)}>استبدال</button><button type="button" onClick={() => galleryInputRef.current?.click()}>من المعرض</button></div></div></section>}
+        <input ref={galleryInputRef} className="misbar-visually-hidden" type="file" accept="image/*" onChange={handleGallerySelect} />
+
         {error && (
           <div className="chat-error" role="alert">
             <AlertIcon size={17} />
@@ -1094,6 +1126,8 @@ export function ChatScreen() {
             <CameraIcon size={22} />
           </button>
 
+          <button type="button" className="chat-tool-btn chat-gallery-btn" onClick={() => galleryInputRef.current?.click()} aria-label="اختيار صورة من المعرض" title="اختر من المعرض"><span aria-hidden="true">▧</span></button>
+
           <button
             type="button"
             className={`chat-tool-btn mic ${listening ? "is-listening" : ""}`}
@@ -1123,8 +1157,8 @@ export function ChatScreen() {
           <button
             type="button"
             className="chat-send-btn"
-            onClick={() => void send(draft)}
-            disabled={busy || !draft.trim()}
+            onClick={submitDraft}
+            disabled={busy || !draft.trim() || Boolean(stagedImage && !imageConfirmed)}
             aria-label="إرسال الرسالة"
           >
             {busy ? <span className="chat-spinner" /> : <SendIcon size={20} />}
@@ -1136,8 +1170,8 @@ export function ChatScreen() {
             {micError ||
               voiceError ||
               (listening
-                ? "أستمع الآن… اضغط زر الإيقاف بعد انتهاء كلامك لإرسال السؤال."
-                : recognitionSupported() ? "الصوت والكاميرا يعملان من داخل المحادثة." : "التعرف الصوتي غير مدعوم في هذا المتصفح؛ استخدم الكتابة، وتأكد من السماح بالميكروفون عند استخدام متصفح يدعم الصوت.")}
+                ? "أستمع الآن… بعد الإيقاف راجع النص ثم اضغط إرسال."
+                : recognitionSupported() ? "الصوت والكاميرا متاحان؛ راجع الصورة والسؤال قبل الإرسال." : "التعرف الصوتي غير مدعوم في هذا المتصفح؛ استخدم الكتابة، وتأكد من السماح بالميكروفون عند استخدام متصفح يدعم الصوت.")}
           </span>
           <span className="chat-powered" title="حالة مزودي الذكاء الاصطناعي">
             {health?.chat_ready
@@ -1151,7 +1185,7 @@ export function ChatScreen() {
                 : "الرؤية: غير مهيأة"}
           </span>
         </div>
-      </footer>
+      </footer>}
 
       {historyOpen && (
         <ConversationHistory
