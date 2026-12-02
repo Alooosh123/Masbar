@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 CHAT_SYSTEM_PROMPT = """أنت «مسبار»، مساعد محادثة عربي داخل تطبيق صيانة صناعية.
 قواعدك:
@@ -143,11 +146,66 @@ class CohereChatAdapter:
                 )
                 response.raise_for_status()
                 data = response.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            logger.warning("Cohere chat returned HTTP %s for model %s", status, model)
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error=f"chat_provider_error: http_{status}"
+            )
+        except httpx.TimeoutException as exc:
+            logger.warning(
+                "Cohere chat timed out: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(text="", provider=f"cohere:{model}", error="chat_provider_error: timeout")
+        except httpx.ConnectError as exc:
+            logger.warning(
+                "Cohere chat connection failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: connect_error"
+            )
+        except httpx.TransportError as exc:
+            logger.warning(
+                "Cohere chat transport failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: protocol_error"
+            )
+        except httpx.RequestError as exc:
+            logger.warning(
+                "Cohere chat request failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: protocol_error"
+            )
+        except (ValueError, TypeError) as exc:
+            logger.warning(
+                "Cohere chat response parsing failed: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: invalid_response"
+            )
         except Exception as exc:  # pragma: no cover - network dependent
-            error = f"chat_provider_error: {type(exc).__name__}"
-            if isinstance(exc, httpx.HTTPStatusError):
-                error = f"chat_provider_error: http_{exc.response.status_code}"
-            return ChatReply(text="", provider=f"cohere:{model}", error=error)
+            logger.warning(
+                "Cohere chat failed unexpectedly: kind=%s model=%s",
+                type(exc).__name__,
+                model,
+            )
+            return ChatReply(
+                text="",
+                provider=f"cohere:{model}",
+                error=f"chat_provider_error: unexpected_{type(exc).__name__.lower()}",
+            )
 
         text = _extract_text(data)
         if not text:
