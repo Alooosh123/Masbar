@@ -174,22 +174,16 @@ class CohereChatAdapter:
                 text="", provider=f"cohere:{model}", error="chat_provider_error: connect_error"
             )
         except httpx.TransportError as exc:
-            logger.warning(
-                "Cohere chat transport failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
+            kind = type(exc).__name__.lower()
+            logger.warning("Cohere chat transport failed: kind=%s model=%s", type(exc).__name__, model)
             return ChatReply(
-                text="", provider=f"cohere:{model}", error="chat_provider_error: protocol_error"
+                text="", provider=f"cohere:{model}", error=f"chat_provider_error: transport_{kind}"
             )
         except httpx.RequestError as exc:
-            logger.warning(
-                "Cohere chat request failed: kind=%s model=%s",
-                type(exc).__name__,
-                model,
-            )
+            kind = type(exc).__name__.lower()
+            logger.warning("Cohere chat request failed: kind=%s model=%s", type(exc).__name__, model)
             return ChatReply(
-                text="", provider=f"cohere:{model}", error="chat_provider_error: protocol_error"
+                text="", provider=f"cohere:{model}", error=f"chat_provider_error: request_{kind}"
             )
         except (ValueError, TypeError) as exc:
             logger.warning(
