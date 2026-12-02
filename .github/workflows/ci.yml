@@ -69,6 +69,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python for API safety smoke
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install smoke test dependency
+        run: python -m pip install httpx
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Build production images
@@ -105,6 +111,8 @@ jobs:
           }
 
           wait_for_backend
+
+          python scripts/smoke_api.py --base-url http://127.0.0.1:8010
 
           docker compose exec -T backend python - <<'PY'
           import json
