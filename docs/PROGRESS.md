@@ -53,7 +53,7 @@
 
 **نتيجة التحقق:** دمج PR #2 على main. CI النهائي على main نجح: 91 اختبار Backend، بناء Frontend، صفر ثغرات npm، بناء الصورتين، اختبار API من نفس نطاق الواجهة واستعادة الجلسة بعد إعادة التشغيل.
 
-**الحالة الحالية (تحديث 3 ديسمبر 2026):** تم إنشاء مشروع Railway ونشر خدمتي `frontend` و`backend` في بيئة production. الواجهة متاحة عبر `https://frontend-production-9dd137e1.up.railway.app`، والـ Backend يبقى داخليًا خلف Nginx. آخر نشر موثق على main من commit `93500838476ecd5c14495b7fe333e65a5189af09` وكان Deployment SUCCESS. نجاح النشر لا يثبت نجاح طلب حي إلى مزوّد الرؤية أو المحادثة.
+**الحالة الحالية (3 ديسمبر 2026):** دُمج PR #50 في `main` عبر squash commit `ba11ee2800bf8dd9938320c118fcab1fadafcc89`. نُشرت خدمتا Railway بعده بنجاح: Backend deployment `eebb2f82-dd8c-40cb-bb3d-03807de66158` وFrontend deployment `4bbaefeb-9bd6-4069-857e-96d5175352fb`، وكلتاهما Online ب replica واحدة ودون تحذيرات أو أخطاء حرجة في آخر فحص. الواجهة متاحة عبر `https://frontend-production-9dd137e1.up.railway.app`، والـ Backend خاص خلف Nginx. تم فصل فحص Frontend إلى `/` وفحص Backend إلى `/health` حتى لا يتوقف فحص الواجهة على ترتيب نشر Backend. نجاح النشر لا يثبت نجاح اتصال VLM أو Chat بمزوّد خارجي.
 
 **القيود:** العرض يستخدم `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off` ولا يحتوي على بيانات صيانة معتمدة أو مصادقة/RBAC. قاعدة SQLite تحتاج إلى Volume دائم مع التحقق من صلاحيات UID 10001 أو إلى ترحيل لقاعدة بيانات مشتركة قبل الاعتماد الإنتاجي.
 
@@ -122,6 +122,6 @@
 
 **حدود يجب عدم الخلط بينها:** اختبارات CI تستخدم `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off` و`MANUAL_SEARCH_ENABLED=false`. هي تثبت منطق الامتناع وسلامة الربط، ولا تثبت اتصال Cohere/Gemini/OpenRouter الحقيقي أو نجاح تحليل صورة حقيقية أو محادثة عامة حية. كما أن `vision_ready` و`chat_ready` مؤشرات إعداد مفاتيح وليست فحص اتصال للمزوّد.
 
-**حالة الإنتاج:** لم يُنشر PR #50 إلى production بعد. يظل main على commit `93500838476ecd5c14495b7fe333e65a5189af09` حتى الدمج والنشر بعد اجتياز الفحوص.
+**حالة الإنتاج:** PR #50 مدمج، وCI على commit الدمج اكتمل SUCCESS، كما اكتمل نشر Frontend وBackend في Railway. آخر الخدمات Online ولا توجد مشاكل حرجة. لم تُختبر بعد طلبات حية إلى مزود AI من بيئة production؛ مفاتيح الإعداد لم تُغيّر في هذا الإصلاح.
 
 **القرارات التي تخص المالك:** نمط إتاحة العرض، اختيار LICENSE، حقوق كتيبات Siemens/Grundfos والتحقق من سجل قطعة فعلي، اختبار كاميرا/ميكروفون هاتف حقيقي وفيديو العرض، وتحديث PDF النهائي.
