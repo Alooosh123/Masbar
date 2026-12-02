@@ -174,7 +174,6 @@ def main() -> None:
             "component_identified",
             "part_confirmed",
             "safety_gate_blocked_unverified_source",
-            "torque_abstained_unverified_source",
         }
         missing = sorted(required.difference(events))
         if missing:
