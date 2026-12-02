@@ -14,6 +14,7 @@ from app.domain.api_models import (
     ComponentSummary,
     EquipmentSummary,
     IdentifyRequest,
+    MvpErrorContract,
     MvpPartContract,
     SessionCreateRequest,
 )
@@ -27,6 +28,94 @@ from app.services.assistant import AssistantService
 from app.services.session import Session, SessionNotFound, SessionStore
 
 logger = logging.getLogger(__name__)
+
+
+def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
+    """Map provider/transport failures to safe, actionable UI errors.
+
+    Deliberately does not classify normal visual outcomes such as no_match,
+    OCR mismatch, or a candidate outside the catalog as provider failures.
+    Raw provider messages are never returned to the browser.
+    """
+    if not error:
+        return None
+
+    value = error.strip().lower()
+    provider_failure = (
+        value.startswith("vision_provider_error")
+        or value.startswith("vision_provider_http_")
+        or value.startswith("vision_provider_timeout")
+        or value.startswith("vision_provider_unavailable")
+        or value.startswith("vision_internal_error")
+        or value.startswith("provider_empty_")
+        or value.startswith("provider_invalid_")
+        or value == "invalid_provider_json"
+    )
+    if not provider_failure:
+        return None
+
+    status_match = re.search(r"http[_ -]?(\d{3})", value)
+    status_code = int(status_match.group(1)) if status_match else None
+    if status_code == 401:
+        return (
+            "vision_provider_auth_failed",
+            "رفض مزوّد تحليل الصور بيانات المصادقة (HTTP 401). تحقّق من مفتاح مزوّد الرؤية المحدد في VISION_PROVIDER، ثم أعد المحاولة.",
+            False,
+        )
+    if status_code == 403:
+        return (
+            "vision_provider_access_denied",
+            "مزوّد تحليل الصور رفض الوصول (HTTP 403). تحقّق من صلاحية المفتاح وإتاحة النموذج لحساب المزوّد.",
+            False,
+        )
+    if status_code == 404:
+        return (
+            "vision_model_not_found",
+            "لم يعثر مزوّد الرؤية على النموذج أو نقطة الخدمة المحددة (HTTP 404). راجع اسم نموذج الرؤية وعنوان الخدمة.",
+            False,
+        )
+    if status_code == 429:
+        return (
+            "vision_provider_rate_limited",
+            "وصل مزوّد تحليل الصور إلى حد الطلبات أو الحصة المتاحة (HTTP 429). انتظر قليلًا ثم أعد المحاولة أو راجع حصة الحساب.",
+            True,
+        )
+    if status_code is not None and status_code >= 500:
+        return (
+            "vision_provider_unavailable",
+            f"مزوّد تحليل الصور يواجه عطلًا مؤقتًا (HTTP {status_code}). أعد المحاولة بعد قليل.",
+            True,
+        )
+    if status_code is not None and 400 <= status_code < 500:
+        return (
+            "vision_provider_request_rejected",
+            f"رفض مزوّد تحليل الصور الطلب (HTTP {status_code}). تحقّق من إعداد النموذج وتوافق صيغة الطلب.",
+            False,
+        )
+    if "timeout" in value:
+        return (
+            "vision_provider_timeout",
+            "انتهت مهلة استجابة مزوّد تحليل الصور. تحقّق من الاتصال ثم أعد المحاولة.",
+            True,
+        )
+    if value == "vision_internal_error":
+        return (
+            "vision_provider_unavailable",
+            "تعذر إكمال طلب تحليل الصورة بسبب خطأ داخلي آمن. أعد المحاولة، وإذا تكرر الخطأ راجع سجل الخادم.",
+            True,
+        )
+    if "empty" in value or "invalid" in value:
+        return (
+            "vision_provider_invalid_response",
+            "استجاب مزوّد تحليل الصور بصيغة غير صالحة. أعد المحاولة، وإذا تكرر الخطأ راجع توافق النموذج.",
+            True,
+        )
+    return (
+        "vision_provider_unavailable",
+        "تعذر الاتصال بمزوّد تحليل الصور أو استلام نتيجة صالحة. تحقّق من إعدادات المزوّد والاتصال ثم أعد المحاولة.",
+        True,
+    )
+
 
 _STATE_AR: dict[SessionState, str] = {
     SessionState.CREATED: "بانتظار تحديد القطعة",
@@ -530,6 +619,23 @@ class ChatService:
                 )
 
             if response is None:
+                provider_failure = _vision_provider_failure(vision.error)
+                if provider_failure is not None:
+                    error_code, error_message, retryable = provider_failure
+                    logger.warning("Image provider request failed: code=%s", error_code)
+                    return ChatResponse(
+                        status="error",
+                        message_ar=error_message,
+                        source="system",
+                        session=None,
+                        error=MvpErrorContract(
+                            code=error_code,
+                            message=error_message,
+                            retryable=retryable,
+                        ),
+                        quick_replies=["أعد إرسال الصورة"],
+                    )
+
                 evidence = []
                 if vision.observed_part_number:
                     evidence.append(f"قراءة OCR: {vision.observed_part_number} — قراءة مرئية تحتاج مراجعة.")

@@ -254,9 +254,15 @@ function SessionCards({
   customerView: boolean;
 }) {
   const safety = session.safety_lockout;
+  // Unverified safety metadata is a hard stop, not a pending LOTO checklist.
+  // Show it as soon as the technician confirms the candidate identity.
   const showSafety =
     safety !== null &&
-    (session.state === "AWAITING_LOTO" || safety.acknowledged_by_technician);
+    (
+      safety.source_status !== "verified" ||
+      session.state === "AWAITING_LOTO" ||
+      safety.acknowledged_by_technician
+    );
 
   return (
     <div className="chat-session-cards">
