@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import os
 import statistics
 import sys
 import time
@@ -71,35 +70,39 @@ def measure(
             elapsed = (time.perf_counter() - started) * 1000
             samples.append(elapsed)
             detail = f"HTTP {response.status_code}"
-            if response.is_error:
-                try:
-                    payload = response.json()
-                    body = payload.get("detail", payload)
-                    if isinstance(body, dict):
-                        code = body.get("code")
-                        if code:
-                            detail += f" ({code})"
-                except ValueError:
-                    pass
-                if response.status_code in {401, 403, 404}:
-                    break
-            elif index == 0:
-                try:
-                    payload = response.json()
-                    if isinstance(payload, dict):
-                        detail += f"; hits={len(payload.get('hits', []))}"
-                        method_name = payload.get("retrieval_method")
-                        if method_name:
-                            detail += f"; method={method_name}"
-                except ValueError:
-                    pass
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            body = payload.get("detail", payload) if isinstance(payload, dict) else {}
+            code = body.get("code") if isinstance(body, dict) else None
+            if code:
+                detail += f" ({code})"
+            if response.status_code == 404 and code == "manual_search_disabled":
+                return Measurement(operation, "SKIPPED", samples, "Manual search is disabled in this runtime.")
+            if isinstance(payload, dict) and payload.get("status") == "error":
+                error = payload.get("error") or {}
+                detail += f"; application_error={error.get('code', 'unknown')}"
+            if response.is_error and response.status_code in {401, 403, 404}:
+                break
+            if index == 0 and response.is_success and isinstance(payload, dict):
+                if "hits" in payload:
+                    detail += f"; hits={len(payload.get('hits', []))}"
+                method_name = payload.get("retrieval_method")
+                if method_name:
+                    detail += f"; method={method_name}"
         except httpx.HTTPError as exc:
             detail = f"{type(exc).__name__}: {exc}"
             break
 
     if not samples:
         return Measurement(operation, "FAILED", [], detail or "No response")
-    status = "OK" if detail.startswith("HTTP 2") else "HTTP_ERROR"
+    if "application_error=" in detail:
+        status = "APP_ERROR"
+    elif detail.startswith("HTTP 2"):
+        status = "OK"
+    else:
+        status = "HTTP_ERROR"
     return Measurement(operation, status, samples, detail)
 
 
