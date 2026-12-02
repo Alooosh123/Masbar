@@ -170,6 +170,30 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "انتهت مهلة انتظار رد مزوّد المحادثة. تحقق من الاتصال ثم أعد المحاولة.",
             True,
         )
+    if any(kind in value for kind in ("connect_error", "network_error", "ssl_error", "proxy_error")):
+        return (
+            "chat_provider_connection_failed",
+            "تعذر إنشاء اتصال بين الخادم ومزوّد المحادثة. افحص اتصال الخادم الصادر وإعداد DNS/TLS وعنوان API، ثم أعد المحاولة.",
+            True,
+        )
+    if any(kind in value for kind in ("protocol_error", "read_error", "write_error")):
+        return (
+            "chat_provider_transport_failed",
+            "بدأ الاتصال بمزوّد المحادثة لكن انقطع تبادل البيانات أو تعذرت قراءته. افحص استقرار الاتصال ثم أعد المحاولة.",
+            True,
+        )
+    if any(kind in value for kind in ("invalid_response", "decoding_error", "valueerror", "typeerror")):
+        return (
+            "chat_provider_invalid_response",
+            "وصل رد من المزوّد لكن تعذرت قراءة بنيته. تحقق من توافق واجهة API والنموذج المحدد.",
+            True,
+        )
+    if "unexpected_" in value or value.endswith("unexpected"):
+        return (
+            "chat_provider_internal_error",
+            "حدث خطأ داخلي أثناء معالجة استجابة مزوّد المحادثة. راجع سجل الخادم باستخدام معرّف الطلب، دون تسجيل بيانات الاعتماد.",
+            True,
+        )
     if "empty" in value or not error:
         return (
             "chat_provider_invalid_response",
