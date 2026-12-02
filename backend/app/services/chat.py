@@ -125,7 +125,7 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
     transient service failures.
     """
     value = (error or "empty_reply").strip().lower()
-    status_match = re.search(r"http[_ -]?(\\d{3})", value)
+    status_match = re.search(r"http[_ -]?(\d{3})", value)
     status_code = int(status_match.group(1)) if status_match else None
 
     if status_code == 401:
