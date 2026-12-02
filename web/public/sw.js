@@ -1,5 +1,5 @@
-// Version bump forces clients to drop stale cached shell/JS bundles after deploy.
-const CACHE = "isa-shell-v2";
+// Version bump invalidates stale app-shell entries after every release that changes this worker.
+const CACHE = "isa-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -12,12 +12,23 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))
+    );
+
+    // Take control, then reload already-open app tabs so they stop running
+    // an older JavaScript bundle after a deployment.
+    await self.clients.claim();
+    const windows = await self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    });
+    await Promise.all(
+      windows.map((client) => client.navigate(client.url).catch(() => null))
+    );
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
