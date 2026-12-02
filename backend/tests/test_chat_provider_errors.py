@@ -127,7 +127,6 @@ def test_general_chat_reports_transport_and_parsing_failures_separately(
         ("chat_provider_error: proxy_auth_header", "chat_provider_proxy_header_failed", False),
         ("chat_provider_error: missing_auth_key", "chat_provider_missing_auth_key", False),
         ("chat_provider_error: local_protocol_error", "chat_provider_request_protocol_failed", True),
-        ("chat_provider_error: proxy_auth_header", "chat_provider_proxy_header_failed", False),
         ("chat_provider_error: connection_closed", "chat_provider_connection_closed", True),
         ("chat_provider_error: decoding_error", "chat_provider_invalid_response", True),
         ("chat_provider_error: request_unsupportedprotocol", "chat_provider_invalid_endpoint", False),
