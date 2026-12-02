@@ -171,9 +171,12 @@ async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
         '"Bearer test-gemini-key"',
         "'test-gemini-key'",
         "Bearer test-\ngemini-key",
+        'GEMINI_API_KEY="test-gemini-key"',
+        '  GEMINI_API_KEY = "Bearer test-gemini-key"  ',
+        "test:key$opaque",
     ],
 )
-async def test_gemini_chat_normalizes_wrapped_or_multiline_key(monkeypatch, pasted_key):
+async def test_gemini_chat_normalizes_common_copied_key_formats(monkeypatch, pasted_key):
     FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     FakeAsyncClient.sequence = []
@@ -218,7 +221,7 @@ async def test_gemini_chat_rejects_invalid_key_before_building_http_request(monk
     FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
-    adapter = GeminiChatAdapter(api_key="invalid:key")
+    adapter = GeminiChatAdapter(api_key="invalid\x00key")
 
     reply = await adapter.reply("مرحبًا")
 
