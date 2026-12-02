@@ -194,7 +194,37 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "تعذر الوصول إلى مزوّد المحادثة عبر وسيط الشبكة المستخدم في الخادم. راجع إعدادات الاتصال الصادر.",
             True,
         )
-    if any(kind in value for kind in ("connect_error", "network_error", "ssl_error")):
+    if "unsupportedprotocol" in value or "invalid_url" in value:
+        return (
+            "chat_provider_invalid_endpoint",
+            "عنوان خدمة المحادثة غير صالح أو يستخدم بروتوكول اتصال غير مدعوم. راجع GEMINI_BASE_URL.",
+            False,
+        )
+    if "localprotocolerror" in value or "local_protocol_error" in value:
+        return (
+            "chat_provider_request_protocol_failed",
+            "تعذر تجهيز طلب المحادثة بصيغة HTTP سليمة قبل إرساله. لم يصل أي رد من المزوّد.",
+            True,
+        )
+    if "closeerror" in value or "connection_closed" in value:
+        return (
+            "chat_provider_connection_closed",
+            "أُغلق اتصال الخادم أثناء تبادل البيانات مع مزوّد المحادثة. تحقق من وسيط الشبكة والاتصال الصادر.",
+            True,
+        )
+    if "decodingerror" in value or "decoding_error" in value:
+        return (
+            "chat_provider_invalid_response",
+            "وصلت بيانات من مزوّد المحادثة لكن تعذر فك ترميزها. قد يكون السبب وسيط شبكة أو استجابة غير مكتملة.",
+            True,
+        )
+    if value.startswith("chat_provider_error: request_"):
+        return (
+            "chat_provider_request_failed",
+            "فشل طلب الاتصال بمزوّد المحادثة قبل استلام استجابة HTTP صالحة. راجع إعدادات الاتصال الصادر في الخادم.",
+            True,
+        )
+    if any(kind in value for kind in ("connect_error", "network_error", "ssl_error", "sslerror")):
         return (
             "chat_provider_connection_failed",
             "تعذر إنشاء اتصال بين الخادم ومزوّد المحادثة. افحص اتصال الخادم الصادر وإعداد DNS/TLS وعنوان API، ثم أعد المحاولة.",

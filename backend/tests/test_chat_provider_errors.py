@@ -115,16 +115,22 @@ def test_general_chat_reports_transport_and_parsing_failures_separately(
 
 
 @pytest.mark.parametrize(
-    ("provider_error", "expected_code"),
+    ("provider_error", "expected_code", "retryable"),
     [
-        ("chat_provider_error: transport_remoteprotocolerror", "chat_provider_remote_disconnected"),
-        ("chat_provider_error: transport_readerror", "chat_provider_response_interrupted"),
-        ("chat_provider_error: transport_writeerror", "chat_provider_request_send_failed"),
-        ("chat_provider_error: transport_proxyerror", "chat_provider_proxy_failed"),
+        ("chat_provider_error: transport_remoteprotocolerror", "chat_provider_remote_disconnected", True),
+        ("chat_provider_error: transport_readerror", "chat_provider_response_interrupted", True),
+        ("chat_provider_error: transport_writeerror", "chat_provider_request_send_failed", True),
+        ("chat_provider_error: transport_proxyerror", "chat_provider_proxy_failed", True),
+        ("chat_provider_error: proxy_error", "chat_provider_proxy_failed", True),
+        ("chat_provider_error: invalid_url", "chat_provider_invalid_endpoint", False),
+        ("chat_provider_error: local_protocol_error", "chat_provider_request_protocol_failed", True),
+        ("chat_provider_error: connection_closed", "chat_provider_connection_closed", True),
+        ("chat_provider_error: decoding_error", "chat_provider_invalid_response", True),
+        ("chat_provider_error: request_unsupportedprotocol", "chat_provider_invalid_endpoint", False),
     ],
 )
 def test_general_chat_exposes_specific_safe_transport_failure(
-    client, monkeypatch, provider_error, expected_code
+    client, monkeypatch, provider_error, expected_code, retryable
 ):
     service = get_chat_service()
     monkeypatch.setattr(service, "chat", FailedProvider(provider_error))
@@ -134,5 +140,5 @@ def test_general_chat_exposes_specific_safe_transport_failure(
 
     assert response.status_code == 200
     assert body["error"]["code"] == expected_code
-    assert body["error"]["retryable"] is True
+    assert body["error"]["retryable"] is retryable
     assert "private" not in body["message_ar"].lower()
