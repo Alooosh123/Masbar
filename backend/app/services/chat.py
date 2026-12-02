@@ -117,6 +117,72 @@ def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
     )
 
 
+def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
+    """Convert provider failures into safe, actionable Arabic client errors.
+
+    Provider response bodies and credentials are deliberately not forwarded.
+    The HTTP status is sufficient to distinguish configuration, quota and
+    transient service failures.
+    """
+    value = (error or "empty_reply").strip().lower()
+    status_match = re.search(r"http[_ -]?(\\d{3})", value)
+    status_code = int(status_match.group(1)) if status_match else None
+
+    if status_code == 401:
+        return (
+            "chat_provider_auth_failed",
+            "رفض مزوّد المحادثة مفتاح المصادقة (HTTP 401). راجع مفتاح المزوّد المحدد في CHAT_PROVIDER دون مشاركة المفتاح مع أحد.",
+            False,
+        )
+    if status_code == 403:
+        return (
+            "chat_provider_access_denied",
+            "المزوّد رفض الوصول إلى خدمة المحادثة (HTTP 403). تحقق من صلاحية المفتاح وإتاحة النموذج للمشروع.",
+            False,
+        )
+    if status_code == 404:
+        return (
+            "chat_model_not_found",
+            "لم يعثر المزوّد على النموذج أو مسار API المحدد (HTTP 404). راجع اسم النموذج وعنوان API.",
+            False,
+        )
+    if status_code == 429:
+        return (
+            "chat_provider_rate_limited",
+            "وصل مزوّد المحادثة إلى حد الطلبات أو الحصة المتاحة (HTTP 429). راجع حدود الاستخدام أو أعد المحاولة لاحقًا.",
+            True,
+        )
+    if status_code in {400, 422}:
+        return (
+            "chat_provider_request_rejected",
+            f"رفض مزوّد المحادثة صيغة الطلب (HTTP {status_code}). تحقق من توافق النموذج ومعاملات الطلب مع واجهة API.",
+            False,
+        )
+    if status_code is not None and status_code >= 500:
+        return (
+            "chat_provider_unavailable",
+            f"مزوّد المحادثة يواجه عطلًا مؤقتًا (HTTP {status_code}). أعد المحاولة بعد قليل.",
+            True,
+        )
+    if "timeout" in value or status_code == 408:
+        return (
+            "chat_provider_timeout",
+            "انتهت مهلة انتظار رد مزوّد المحادثة. تحقق من الاتصال ثم أعد المحاولة.",
+            True,
+        )
+    if "empty" in value or not error:
+        return (
+            "chat_provider_invalid_response",
+            "وصل رد فارغ أو غير صالح من مزوّد المحادثة. تحقق من توافق النموذج ثم أعد المحاولة.",
+            True,
+        )
+    return (
+        "chat_provider_unavailable",
+        "تعذر الاتصال بمزوّد المحادثة أو استلام إجابة صالحة. تحقق من إعداد المزوّد والاتصال ثم أعد المحاولة.",
+        True,
+    )
+
+
 _STATE_AR: dict[SessionState, str] = {
     SessionState.CREATED: "بانتظار تحديد القطعة",
     SessionState.IDENTIFIED: "تم التحديد",
@@ -1572,11 +1638,9 @@ class ChatService:
             context=self._context(session),
         )
         if reply.error or not reply.text.strip():
-            message_ar = (
-                "تعذر الاتصال بمزوّد المحادثة أو استلام إجابة صالحة. "
-                "تحقق من حالة المزوّد والمفتاح واسم النموذج والاتصال، ثم أعد المحاولة."
-            )
-            logger.warning("General chat provider unavailable: %s", reply.error or "empty_reply")
+            error_code, message_ar, retryable = _chat_provider_failure(reply.error)
+            # Log only the sanitized error category; never log provider response bodies.
+            logger.warning("General chat provider request failed: code=%s", error_code)
             return ChatResponse(
                 status="error",
                 message_ar=message_ar,
@@ -1584,9 +1648,9 @@ class ChatService:
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 error={
-                    "code": "chat_provider_unavailable",
+                    "code": error_code,
                     "message": message_ar,
-                    "retryable": True,
+                    "retryable": retryable,
                 },
             )
         return ChatResponse(
