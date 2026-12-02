@@ -56,13 +56,14 @@
 
 أُضيف تشغيل السكربت إلى Docker CI. أول تشغيل بعد إضافته كشف أن الاختبار يتوقع `loto_required` عند طلب الخطوة، بينما التطبيق يحجبها قبل ذلك باستخدام الرمز الأقوى `procedure_not_verified`. تم تصحيح assertion ليطابق الحارس الفعلي دون تغيير منطق السلامة.
 
-**النتيجة الفعلية بعد تصحيح التوقع:** التشغيل [46972794302](https://github.com/Alooosh123/Masbar/actions/runs/46972794302) اكتمل بحالة SUCCESS. أظهر سجل Docker:
+**النتيجة الفعلية في التشغيل الأحدث:** التشغيل [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) اكتمل بحالة SUCCESS. أظهر سجل Docker:
 - `[PASS] Current sample-data safety flow completed successfully.`
 - `[PASS] Identification confirmed; LOTO, steps, and sample torque stayed blocked.`
 - طلب LOTO أعاد HTTP 409 مع `safety_not_verified`.
 - طلب الخطوة أعاد HTTP 409 مع `procedure_not_verified`.
 - سجل التدقيق شمل `component_identified` و`part_confirmed` و`safety_gate_blocked_unverified_source` و`torque_abstained_unverified_source`.
-- في التشغيل نفسه: Backend **200 passed in 6.60s**، وFrontend build وDocker runtime smoke نجحت.
+- سجل التدقيق شمل أيضًا `torque_abstained_unverified_source`، بما يؤكد تسجيل الامتناع عن العزم التجريبي.
+- في التشغيل الأحدث: Backend **200 passed in 7.38s**، وFrontend build وDocker runtime smoke وpy_compile وقياس التخطي نجحت.
   
 هذا يثبت التدفق الخادمي الآمن للبيانات التجريبية داخل Docker، وليس أداء VLM حقيقيًا أو اختبار واجهة Chrome على كاميرا فعلية.
 
@@ -119,7 +120,7 @@
 
 إذا كان المفتاح غير مهيأ، يتخطى السكربت استدعاء المزود ويذكر ذلك في جدول القياس. مؤشرات `vision_ready` و`chat_ready` تعني وجود إعداد المفتاح فقط، ولا تثبت نجاح الاتصال الفعلي.
 
-**الحالة:** الأداة أُضيفت إلى الفرع، ولم تُشغّل بعد على بيئة مزود حقيقية. لذلك لا توجد أرقام Latency جديدة موثقة في هذا التقرير.
+**الحالة:** الأداة أُضيفت واجتازت التجميع والتشغيل في CI. أثبت التشغيل [46973358885](https://github.com/Alooosh123/Masbar/actions/runs/46973358885) أنها تتخطى identify/chat عند غياب مفاتيح المزوّد، وتتخطى BM25 عند غياب الفهرس. لم تُشغّل على بيئة مزود حقيقية، لذلك لا توجد أرقام Latency خارجية موثقة في هذا التقرير.
 
 ## 7. قيود بيئة CI وما لم يتم إثباته
 
