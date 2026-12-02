@@ -41,7 +41,6 @@ class FakeAsyncClient:
         self.timeout = timeout
 
     async def __aenter__(self):
-        type(self).calls = []
         return self
 
     async def __aexit__(self, exc_type, exc, tb):
@@ -305,6 +304,7 @@ async def test_chat_adapters_preserve_transport_exception_type_safely(
 
 @pytest.mark.asyncio
 async def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(monkeypatch):
+    FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     FakeAsyncClient.sequence = [
         httpx.RemoteProtocolError("private upstream disconnect"),
@@ -324,6 +324,7 @@ async def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(mon
 
 @pytest.mark.asyncio
 async def test_gemini_chat_retries_transient_503_once(monkeypatch):
+    FakeAsyncClient.calls = []
     FakeAsyncClient.exception = None
     FakeAsyncClient.sequence = [
         FakeResponse({}, status_code=503),
