@@ -362,9 +362,11 @@ def test_general_chat_reports_missing_provider_configuration(client, monkeypatch
     service = get_chat_service()
     monkeypatch.setattr(service, "chat", None)
     body = _chat(client, "اشرح ما هو نظام PLC")
-    assert body["abstained"] is True
-    assert "COHERE_API_KEY" in body["message_ar"]
-    assert "مزود المحادثة غير مهيأ" in body["abstention_reason_ar"]
+    assert body["status"] == "error"
+    assert body["error"]["code"] == "chat_provider_not_configured"
+    assert body["error"]["retryable"] is False
+    assert body["abstained"] is False
+    assert body["abstention"] is None
 
 
 def test_image_identification_does_not_depend_on_general_chat_provider(client, monkeypatch):

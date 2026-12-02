@@ -102,7 +102,7 @@ def _attach_mvp_contract(response: ChatResponse, req: ChatRequest) -> ChatRespon
             message=response.abstention_reason_ar or response.message_ar,
         )
     return response.model_copy(update={
-        "status": "abstained" if response.abstained else "ok",
+        "status": "error" if response.status == "error" else ("abstained" if response.abstained else "ok"),
         "simulated": bool(session and session.simulated),
         "part": (
             MvpPartContract(
@@ -118,7 +118,7 @@ def _attach_mvp_contract(response: ChatResponse, req: ChatRequest) -> ChatRespon
         "sources": [verified_source] if verified_source else [],
         "validation": validation,
         "abstention": abstention,
-        "error": None,
+        "error": response.error,
     })
 
 

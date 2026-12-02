@@ -1444,17 +1444,21 @@ class ChatService:
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
         if self.chat is None:
+            message_ar = (
+                "خدمة المحادثة العامة غير مهيأة حالياً. تحقق من إعداد CHAT_PROVIDER "
+                "ومفتاح المزوّد في إعدادات الخادم، ثم أعد المحاولة. لم يتم إنشاء إجابة تخمينية."
+            )
             return ChatResponse(
-                message_ar=(
-                    "خدمة الإجابة الذكية غير مهيأة حالياً. أضف مفتاح مزود الذكاء "
-                    "في إعدادات الخادم (GEMINI_API_KEY أو COHERE_API_KEY) وتأكد من ضبط CHAT_PROVIDER على gemini أو cohere، "
-                    "ثم أعد تشغيل Backend. لا أريد إظهار ردود وهمية على أنها إجابات حقيقية."
-                ),
+                status="error",
+                message_ar=message_ar,
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="مزود المحادثة غير مهيأ.",
+                error={
+                    "code": "chat_provider_not_configured",
+                    "message": message_ar,
+                    "retryable": False,
+                },
             )
         reply = await self.chat.reply(
             message=message,
@@ -1462,16 +1466,22 @@ class ChatService:
             context=self._context(session),
         )
         if reply.error or not reply.text.strip():
+            message_ar = (
+                "تعذر الاتصال بمزوّد المحادثة أو استلام إجابة صالحة. "
+                "تحقق من حالة المزوّد والمفتاح واسم النموذج والاتصال، ثم أعد المحاولة."
+            )
+            logger.warning("General chat provider unavailable: %s", reply.error or "empty_reply")
             return ChatResponse(
-                message_ar=(
-                    "تعذر الحصول على إجابة من مزود الذكاء الاصطناعي. تحقق من المفتاح "
-                    "والاتصال واسم النموذج ثم أعد المحاولة."
-                ),
+                status="error",
+                message_ar=message_ar,
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
-                abstained=True,
-                abstention_reason_ar="فشل الاتصال بمزود المحادثة.",
+                error={
+                    "code": "chat_provider_unavailable",
+                    "message": message_ar,
+                    "retryable": True,
+                },
             )
         return ChatResponse(
             message_ar=reply.text.strip(),
