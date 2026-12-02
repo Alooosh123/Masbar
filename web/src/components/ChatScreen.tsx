@@ -263,6 +263,10 @@ function SessionCards({
       {session.simulated && (
         <div className="chat-simulation-label" role="status">محاكاة — نتيجة الرؤية غير حقيقية</div>
       )}
+      {showSafety && safety && (
+        <SafetyPanel protocol={safety} busy={busy} onConfirm={onConfirmLoto} readOnly={customerView} />
+      )}
+
       {session.identified_component && (
         <>
           <ComponentCard component={session.identified_component} />
@@ -275,10 +279,6 @@ function SessionCards({
             </section>
           )}
         </>
-      )}
-
-      {showSafety && safety && (
-        <SafetyPanel protocol={safety} busy={busy} onConfirm={onConfirmLoto} readOnly={customerView} />
       )}
 
       {session.current_step && (
