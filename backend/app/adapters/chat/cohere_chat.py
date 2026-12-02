@@ -5,6 +5,12 @@ import logging
 
 import httpx
 
+from app.adapters.chat.http_utils import (
+    build_chat_endpoint,
+    classify_local_protocol_error,
+    normalize_bearer_token,
+)
+
 logger = logging.getLogger(__name__)
 
 CHAT_SYSTEM_PROMPT = """أنت «مسبار»، مساعد محادثة عربي يتحدث مع المستخدم بأسلوب طبيعي وواضح.
@@ -65,8 +71,8 @@ class CohereChatAdapter:
         vision_model: str = "command-a-vision-07-2025",
         timeout_seconds: float = 45.0,
     ):
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
+        self.api_key = normalize_bearer_token(api_key)
+        self.base_url = (base_url or "").strip().rstrip("/")
         self.chat_model = chat_model
         self.vision_model = vision_model
         self.timeout_seconds = timeout_seconds
@@ -81,6 +87,17 @@ class CohereChatAdapter:
         describe: bool = False,
     ) -> ChatReply:
         model = self.vision_model if image_base64 else self.chat_model
+        if not self.api_key:
+            logger.warning("Cohere chat request rejected locally: reason=invalid_auth_header")
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: invalid_auth_header"
+            )
+        endpoint = build_chat_endpoint(self.base_url, "/chat")
+        if endpoint is None:
+            logger.warning("Cohere chat request rejected locally: reason=invalid_endpoint")
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: invalid_url"
+            )
         system_prompt = (
             MANUAL_RAG_SYSTEM_PROMPT
             if manual_context
@@ -142,7 +159,7 @@ class CohereChatAdapter:
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 response = await client.post(
-                    f"{self.base_url}/chat",
+                    endpoint,
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
                         "Content-Type": "application/json",
@@ -151,6 +168,15 @@ class CohereChatAdapter:
                 )
                 response.raise_for_status()
                 data = response.json()
+        except httpx.InvalidURL:
+            logger.warning("Cohere chat URL rejected locally: reason=invalid_url model=%s", model)
+            return ChatReply(
+                text="", provider=f"cohere:{model}", error="chat_provider_error: invalid_url"
+            )
+        except httpx.LocalProtocolError as exc:
+            reason = classify_local_protocol_error(exc)
+            logger.warning("Cohere chat local protocol failed: kind=%s reason=%s model=%s", type(exc).__name__, reason, model)
+            return ChatReply(text="", provider=f"cohere:{model}", error=f"chat_provider_error: {reason}")
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             logger.warning("Cohere chat returned HTTP %s for model %s", status, model)

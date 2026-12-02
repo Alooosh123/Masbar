@@ -12,6 +12,11 @@ from app.adapters.chat.cohere_chat import (
     VISION_SYSTEM_PROMPT,
     ChatReply,
 )
+from app.adapters.chat.http_utils import (
+    build_chat_endpoint,
+    classify_local_protocol_error,
+    normalize_bearer_token,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +44,8 @@ class GeminiChatAdapter:
         vision_model: str = "gemini-3.8-flash",
         timeout_seconds: float = 45.0,
     ):
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
+        self.api_key = normalize_bearer_token(api_key)
+        self.base_url = (base_url or "").strip().rstrip("/")
         self.chat_model = chat_model
         self.vision_model = vision_model
         self.timeout_seconds = timeout_seconds
@@ -55,6 +60,17 @@ class GeminiChatAdapter:
         describe: bool = False,
     ) -> ChatReply:
         model = self.vision_model if image_base64 else self.chat_model
+        if not self.api_key:
+            logger.warning("Gemini chat request rejected locally: reason=invalid_auth_header")
+            return ChatReply(
+                text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_auth_header"
+            )
+        endpoint = build_chat_endpoint(self.base_url, "/chat/completions")
+        if endpoint is None:
+            logger.warning("Gemini chat request rejected locally: reason=invalid_endpoint")
+            return ChatReply(
+                text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_url"
+            )
         system_prompt = (
             MANUAL_RAG_SYSTEM_PROMPT
             if manual_context
@@ -117,7 +133,7 @@ class GeminiChatAdapter:
             try:
                 async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                     response = await client.post(
-                        f"{self.base_url}/chat/completions",
+                        endpoint,
                         headers={
                             "Authorization": f"Bearer {self.api_key}",
                             "Content-Type": "application/json",
@@ -127,6 +143,11 @@ class GeminiChatAdapter:
                     response.raise_for_status()
                     data = response.json()
                 break
+            except httpx.InvalidURL:
+                logger.warning("Gemini chat URL rejected locally: reason=invalid_url model=%s", model)
+                return ChatReply(
+                    text="", provider=f"gemini:{model}", error="chat_provider_error: invalid_url"
+                )
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 if status in _RETRYABLE_HTTP_STATUSES and attempt < _MAX_RETRIES:
@@ -172,8 +193,9 @@ class GeminiChatAdapter:
                 logger.warning("Gemini chat response decoding failed: kind=%s model=%s", type(exc).__name__, model)
                 return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: decoding_error")
             except httpx.LocalProtocolError as exc:
-                logger.warning("Gemini chat local protocol failed: kind=%s model=%s", type(exc).__name__, model)
-                return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: local_protocol_error")
+                reason = classify_local_protocol_error(exc)
+                logger.warning("Gemini chat local protocol failed: kind=%s reason=%s model=%s", type(exc).__name__, reason, model)
+                return ChatReply(text="", provider=f"gemini:{model}", error=f"chat_provider_error: {reason}")
             except httpx.CloseError as exc:
                 logger.warning("Gemini chat connection close failed: kind=%s model=%s", type(exc).__name__, model)
                 return ChatReply(text="", provider=f"gemini:{model}", error="chat_provider_error: connection_closed")

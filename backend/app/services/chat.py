@@ -194,16 +194,22 @@ def _chat_provider_failure(error: str | None) -> tuple[str, str, bool]:
             "تعذر الوصول إلى مزوّد المحادثة عبر وسيط الشبكة المستخدم في الخادم. راجع إعدادات الاتصال الصادر.",
             True,
         )
+    if "invalid_auth_header" in value:
+        return (
+            "chat_provider_invalid_auth_header",
+            "صيغة ترويسة المصادقة غير صالحة قبل إرسال الطلب. راجع قيمة مفتاح المزوّد في إعدادات الخادم: المفتاح وحده في سطر واحد، من دون علامات اقتباس أو محارف إضافية. لا ترسل المفتاح هنا.",
+            False,
+        )
     if "unsupportedprotocol" in value or "invalid_url" in value:
         return (
             "chat_provider_invalid_endpoint",
-            "عنوان خدمة المحادثة غير صالح أو يستخدم بروتوكول اتصال غير مدعوم. راجع GEMINI_BASE_URL.",
+            "عنوان خدمة المحادثة غير صالح أو يستخدم بروتوكول اتصال غير مدعوم. راجع عنوان API المحدد للمزوّد.",
             False,
         )
     if "localprotocolerror" in value or "local_protocol_error" in value:
         return (
             "chat_provider_request_protocol_failed",
-            "تعذر تجهيز طلب المحادثة بصيغة HTTP سليمة قبل إرساله. لم يصل أي رد من المزوّد.",
+            "تعذر تجهيز طلب HTTP صالح قبل الإرسال. راجع صيغة مفتاح المزوّد وعنوان API وإعداد وسيط الشبكة في الخادم.",
             True,
         )
     if "closeerror" in value or "connection_closed" in value:
