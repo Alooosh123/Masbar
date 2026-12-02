@@ -146,8 +146,6 @@ async def test_gemini_chat_sends_context_history_and_manual_rag(monkeypatch):
     assert reply.provider == "gemini:gemini-test-chat"
     assert reply.error is None
 
-
-
 @pytest.mark.asyncio
 async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
     FakeAsyncClient.calls = []
@@ -157,7 +155,7 @@ async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
         {"choices": [{"message": {"content": "أهلًا بك."}}]}
     )
     monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
-    adapter = GeminiChatAdapter(api_key="  \\r\\nBearer test-gemini-key \\r\\n")
+    adapter = GeminiChatAdapter(api_key="  \r\nBearer test-gemini-key \r\n")
 
     reply = await adapter.reply("مرحبًا")
 
@@ -208,6 +206,7 @@ async def test_gemini_chat_classifies_local_invalid_header_without_leaking_detai
     assert reply.error == "chat_provider_error: invalid_auth_header"
     assert "private-token" not in reply.error
     FakeAsyncClient.exception = None
+
 
 @pytest.mark.asyncio
 async def test_gemini_chat_sends_inline_image_data_uri(monkeypatch):
