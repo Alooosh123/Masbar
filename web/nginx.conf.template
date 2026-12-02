@@ -35,11 +35,27 @@ server {
         proxy_read_timeout 3600s;
     }
 
-    location = /sw.js {
-        add_header Cache-Control "no-cache";
+    # Never let the browser keep an old HTML shell after a new deployment.
+    location = / {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        try_files /index.html =404;
     }
 
-    location ~* \\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$ {
+    location = /index.html {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+    }
+
+    # Service worker updates must be checked against the server, not a browser cache.
+    location = /sw.js {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+    }
+
+    location = /manifest.webmanifest {
+        add_header Cache-Control "no-cache, must-revalidate" always;
+    }
+
+    # Vite assets are content-hashed, so immutable caching is safe for these files.
+    location ~* \.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$ {
         expires 7d;
         add_header Cache-Control "public, max-age=604800, immutable";
     }
