@@ -31,3 +31,32 @@ def test_cohere_vision_model_can_be_configured_independently():
 
     assert adapter is not None
     assert adapter.vision_model == "command-a-vision-07-2025"
+
+
+
+def test_openrouter_chat_uses_shared_multimodal_model_and_key():
+    from app.adapters.chat.openrouter_chat import OpenRouterChatAdapter
+    from app.adapters.chat.factory import chat_is_configured
+
+    settings = Settings(
+        chat_provider="openrouter",
+        openrouter_api_key="test-openrouter-key",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        chat_model="qwen/qwen3.8-27b",
+        vision_model="qwen/qwen3.8-27b",
+    )
+
+    adapter = build_chat_adapter(settings)
+
+    assert chat_is_configured(settings) is True
+    assert isinstance(adapter, OpenRouterChatAdapter)
+    assert adapter.base_url == "https://openrouter.ai/api/v1"
+    assert adapter.chat_model == "qwen/qwen3.8-27b"
+    assert adapter.vision_model == "qwen/qwen3.8-27b"
+
+
+def test_openrouter_chat_requires_existing_openrouter_key():
+    settings = Settings(chat_provider="openrouter", openrouter_api_key=None)
+
+    assert chat_is_configured(settings) is False
+    assert build_chat_adapter(settings) is None
