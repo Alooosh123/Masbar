@@ -7,6 +7,7 @@ import httpx
 
 from app.adapters.chat.http_utils import (
     build_chat_endpoint,
+    bearer_token_problem,
     classify_local_protocol_error,
     normalize_bearer_token,
 )
@@ -72,6 +73,7 @@ class CohereChatAdapter:
         timeout_seconds: float = 45.0,
     ):
         self.api_key = normalize_bearer_token(api_key)
+        self.auth_error = bearer_token_problem(api_key)
         self.base_url = (base_url or "").strip().rstrip("/")
         self.chat_model = chat_model
         self.vision_model = vision_model
@@ -88,9 +90,10 @@ class CohereChatAdapter:
     ) -> ChatReply:
         model = self.vision_model if image_base64 else self.chat_model
         if not self.api_key:
-            logger.warning("Cohere chat request rejected locally: reason=invalid_auth_header")
+            reason = self.auth_error or "invalid_auth_header"
+            logger.warning("Cohere chat request rejected locally: reason=%s", reason)
             return ChatReply(
-                text="", provider=f"cohere:{model}", error="chat_provider_error: invalid_auth_header"
+                text="", provider=f"cohere:{model}", error=f"chat_provider_error: {reason}"
             )
         endpoint = build_chat_endpoint(self.base_url, "/chat")
         if endpoint is None:
