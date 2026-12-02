@@ -54,7 +54,7 @@ def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
     if not provider_failure:
         return None
 
-    status_match = re.search(r"http[_ -]?(\\d{3})", value)
+    status_match = re.search(r"http[_ -]?(\d{3})", value)
     status_code = int(status_match.group(1)) if status_match else None
     if status_code == 401:
         return (
