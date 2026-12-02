@@ -125,3 +125,30 @@ def test_openrouter_vision_can_use_qwen_multimodal_model(kb):
     assert adapter.model == "qwen/qwen3.8-27b"
     assert adapter.base_url == "https://openrouter.ai/api/v1"
     assert adapter.response_format is False
+
+
+def test_vision_provider_402_is_reported_as_a_billing_or_credit_issue():
+    from app.services.chat import _vision_provider_failure
+
+    result = _vision_provider_failure("vision_provider_http_402")
+
+    assert result is not None
+    code, message, retryable = result
+    assert code == "vision_provider_payment_required"
+    assert "OpenRouter" in message
+    assert "رصيد" in message
+    assert "حد الإنفاق" in message
+    assert "صيغة الطلب" not in message
+    assert retryable is False
+
+
+def test_vision_provider_400_remains_a_request_format_error():
+    from app.services.chat import _vision_provider_failure
+
+    result = _vision_provider_failure("vision_provider_http_400")
+
+    assert result is not None
+    code, message, retryable = result
+    assert code == "vision_provider_request_rejected"
+    assert "HTTP 400" in message
+    assert retryable is False
