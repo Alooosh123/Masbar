@@ -40,43 +40,48 @@ export function AuthGate({ children }: Props) {
       setStatus("ready");
       return;
     }
+
     let cancelled = false;
-    // Never leave the auth gate on its loading screen indefinitely, even if
-    // browser fetch/service-worker behavior fails to honor the request timeout.
-    const fallbackTimer = window.setTimeout(() => {
-      if (!cancelled) setStatus((current) => current === "loading" ? "offline" : current);
-    }, 15_000);
+    let settled = false;
+    const finish = (next: GateStatus, nextUser: AuthUser | null = null) => {
+      if (cancelled || settled) return;
+      settled = true;
+      setUser(nextUser);
+      setStatus(next);
+    };
+
+    // This deadline is independent of fetch/AbortController. Even if a browser,
+    // proxy, service worker, or response-body read never settles, the gate exits
+    // loading and exposes the retry action.
+    const hardDeadline = window.setTimeout(() => finish("offline"), 8_000);
 
     async function checkSession() {
       try {
         const health = await api.health();
+        if (cancelled || settled) return;
         if (!health.auth_required) {
-          if (!cancelled) {
-            setUser(null);
-            setStatus("ready");
-          }
+          finish("ready");
           return;
         }
 
         const current = await api.me();
-        if (cancelled) return;
-        setUser(current.authenticated ? current.user : null);
-        setStatus(current.authenticated ? "ready" : "login");
+        finish(current.authenticated ? "ready" : "login", current.authenticated ? current.user : null);
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || settled) return;
         if (err instanceof ApiError && err.status === 401) {
-          setUser(null);
-          setStatus("login");
+          finish("login");
         } else {
-          setStatus("offline");
+          finish("offline");
         }
+      } finally {
+        if (settled) window.clearTimeout(hardDeadline);
       }
     }
 
     void checkSession();
     return () => {
       cancelled = true;
-      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(hardDeadline);
     };
   }, [devLoginBypass, retryCount]);
 
