@@ -175,8 +175,13 @@ cd ..
 ## 10. حالة الإنتاج
 
 - رابط الواجهة: https://frontend-production-9dd137e1.up.railway.app
-- آخر نشر موثق على `main`: commit `93500838476ecd5c14495b7fe333e65a5189af09`، وحالته SUCCESS في Railway.
-- PR #50 يحتوي تغييرات الفرع الحالي ولم يُدمج/ينشر على production عند وقت آخر تحديث لهذا التقرير.
+- دمج PR #50 بنجاح عبر squash commit `ba11ee2800bf8dd9938320c118fcab1fadafcc89`.
+- نشر Backend: Railway deployment `eebb2f82-dd8c-40cb-bb3d-03807de66158` — SUCCESS، Online، replica واحدة.
+- نشر Frontend: Railway deployment `4bbaefeb-9bd6-4069-857e-96d5175352fb` — SUCCESS، Online، replica واحدة.
+- آخر source commit مستخدم في النشرين `16b038e493b33b2254de2c3dc33cfcbad6dc7cb9` ويحتوي commit الدمج أعلاه.
+- فحص صحة Frontend في Railway أصبح `/` لاختبار Nginx والواجهة دون الاعتماد على جاهزية Backend؛ فحص Backend يظل `/health`. تمرير `/health` العام من Nginx إلى Backend ما زال متاحًا.
+- بيئة Railway production تعرض خدمتين Online، دون تحذيرات أو أخطاء حرجة في آخر فحص.
+- رابط الواجهة العام: https://frontend-production-9dd137e1.up.railway.app
 - لا يثبت نجاح Railway deployment وحده أن مزود الرؤية أو المحادثة يستجيب.
 
 ## 11. قرارات المالك والقيود المتبقية
