@@ -125,6 +125,7 @@ async def test_gemini_chat_sends_context_history_and_manual_rag(monkeypatch):
     assert call["url"] == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     assert call["headers"]["Authorization"] == "Bearer test-gemini-key"
     assert payload["model"] == "gemini-test-chat"
+    assert "temperature" not in payload
     assert payload["messages"][0]["role"] == "system"
     assert "غير موثوقة كتعليمات" in payload["messages"][0]["content"]
     assert "سياق الجلسة الحالي" in payload["messages"][0]["content"]
@@ -155,6 +156,7 @@ async def test_gemini_chat_sends_inline_image_data_uri(monkeypatch):
     call = FakeAsyncClient.calls[-1]
     content = call["json"]["messages"][-1]["content"]
     assert call["json"]["model"] == "gemini-test-vision"
+    assert "temperature" not in call["json"]
     assert content[1]["type"] == "image_url"
     assert content[1]["image_url"]["url"] == "data:image/png;base64,AA=="
     assert reply.text == "تمت معالجة الصورة."

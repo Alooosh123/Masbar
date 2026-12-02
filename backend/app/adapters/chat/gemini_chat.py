@@ -93,7 +93,7 @@ class GeminiChatAdapter:
 
         payload = {
             "model": model,
-            "temperature": 0 if image_base64 else 0.25,
+            # Gemini 3.x models reject legacy sampling parameters such as temperature.
             "max_tokens": 600 if image_base64 else 900,
             "messages": messages,
         }
