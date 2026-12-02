@@ -45,7 +45,7 @@ def test_openrouter_uses_openai_compatible_adapter(kb):
     assert adapter.base_url == "https://openrouter.ai/api/v1"
     assert adapter.model == "provider/vision-model"
     assert adapter.timeout_seconds == 17
-    assert adapter.response_format is False
+    assert adapter.response_format is True
 
 
 def test_openrouter_requires_a_key(kb):
@@ -116,7 +116,7 @@ def test_openrouter_vision_can_use_qwen_multimodal_model(kb):
         vision_provider="openrouter",
         openrouter_api_key="test-openrouter-key",
         openrouter_base_url="https://openrouter.ai/api/v1",
-        vision_model="qwen/qwen3.8-27b",
+        vision_model="nvidia/nemotron-3.5-super-vl:free",
     )
     adapter = build_vision_adapter(kb, settings)
 
@@ -151,4 +151,17 @@ def test_vision_provider_400_remains_a_request_format_error():
     code, message, retryable = result
     assert code == "vision_provider_request_rejected"
     assert "HTTP 400" in message
+    assert retryable is False
+
+
+def test_vision_provider_404_explains_unavailable_model_endpoint():
+    from app.services.chat import _vision_provider_failure
+
+    result = _vision_provider_failure("vision_provider_http_404")
+
+    assert result is not None
+    code, message, retryable = result
+    assert code == "vision_model_endpoint_unavailable"
+    assert "نقطة استدلال نشطة" in message
+    assert "OpenRouter" in message
     assert retryable is False
