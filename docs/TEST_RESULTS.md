@@ -46,7 +46,15 @@
 
 أُضيف تشغيل السكربت إلى Docker CI. أول تشغيل بعد إضافته كشف أن الاختبار يتوقع `loto_required` عند طلب الخطوة، بينما التطبيق يحجبها قبل ذلك باستخدام الرمز الأقوى `procedure_not_verified`. تم تصحيح assertion ليطابق الحارس الفعلي دون تغيير منطق السلامة.
 
-**آخر حالة موثقة عند كتابة هذا التقرير:** يوجد تشغيل CI لاحق لإعادة هذا الاختبار بعد التصحيح؛ لا تُعلن نتيجة السكربت ناجحة إلا بعد ظهور run مكتمل بحالة SUCCESS في [GitHub Actions](https://github.com/Alooosh123/Masbar/actions).
+**النتيجة الفعلية بعد تصحيح التوقع:** التشغيل [46972794302](https://github.com/Alooosh123/Masbar/actions/runs/46972794302) اكتمل بحالة SUCCESS. أظهر سجل Docker:
+- `[PASS] Current sample-data safety flow completed successfully.`
+- `[PASS] Identification confirmed; LOTO, steps, and sample torque stayed blocked.`
+- طلب LOTO أعاد HTTP 409 مع `safety_not_verified`.
+- طلب الخطوة أعاد HTTP 409 مع `procedure_not_verified`.
+- سجل التدقيق شمل `component_identified` و`part_confirmed` و`safety_gate_blocked_unverified_source` و`torque_abstained_unverified_source`.
+- في التشغيل نفسه: Backend **200 passed in 6.60s**، وFrontend build وDocker runtime smoke نجحت.
+  
+هذا يثبت التدفق الخادمي الآمن للبيانات التجريبية داخل Docker، وليس أداء VLM حقيقيًا أو اختبار واجهة Chrome على كاميرا فعلية.
 
 ## 3. اختبارات أخطاء مزود الرؤية
 
