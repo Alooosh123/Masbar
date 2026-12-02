@@ -4,9 +4,9 @@ import re
 
 import httpx
 
-# RFC 6750 bearer token characters. The key itself is never logged or returned.
-_BEARER_TOKEN_RE = re.compile(r"^[A-Za-z0-9._~+/-]+=*$")
 _OUTER_QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’"}
+_ENV_ASSIGNMENT_RE = re.compile(r"^(?:GEMINI_API_KEY|COHERE_API_KEY|API_KEY)\s*=\s*", re.IGNORECASE)
+_BEARER_PREFIX_RE = re.compile(r"^Bearer\s*:?[ \t\r\n]+", re.IGNORECASE)
 
 
 def _strip_outer_quotes(value: str) -> str:
@@ -17,20 +17,29 @@ def _strip_outer_quotes(value: str) -> str:
 
 
 def normalize_bearer_token(value: str | None) -> str | None:
-    """Normalize safe copy/paste whitespace/quotes, then validate header token bytes."""
-    token = (value or "").strip()
+    """Normalize common env-copy formats and reject only unsafe HTTP header bytes."""
+    token = _strip_outer_quotes((value or "").strip())
     if not token:
         return None
 
+    token = _ENV_ASSIGNMENT_RE.sub("", token, count=1).strip()
     token = _strip_outer_quotes(token)
-    if token[:6].lower() == "bearer" and len(token) > 6 and token[6].isspace():
-        token = token[6:].lstrip()
+    token = _BEARER_PREFIX_RE.sub("", token, count=1).strip()
     token = _strip_outer_quotes(token)
 
-    # Bearer tokens cannot contain whitespace. Removing pasted line breaks/spaces is
-    # safe normalization and avoids sending those characters in an HTTP header.
+    # API keys are single opaque values. Remove copy/paste line wrapping and spaces.
     token = "".join(token.split())
-    if not _BEARER_TOKEN_RE.fullmatch(token):
+    if not token:
+        return None
+
+    # HTTP header values must not contain control characters or non-ASCII bytes.
+    # Do not over-restrict the provider's opaque key alphabet before it reaches
+    # the provider: a syntactically valid header can receive a meaningful 401.
+    if any(ord(char) < 0x21 or ord(char) > 0x7E for char in token):
+        return None
+    try:
+        httpx.Headers({"Authorization": f"Bearer {token}"})
+    except (httpx.LocalProtocolError, UnicodeEncodeError, ValueError):
         return None
     return token
 
@@ -57,8 +66,10 @@ def build_chat_endpoint(base_url: str | None, path: str) -> str | None:
 
 
 def classify_local_protocol_error(exc: httpx.LocalProtocolError) -> str:
-    """Identify Authorization header errors only; don't mislabel other headers."""
+    """Identify Authorization header errors only; don't mislabel unrelated headers."""
     detail = str(exc).lower()
+    if "proxy-authorization" in detail:
+        return "proxy_auth_header"
     if "authorization" in detail and "header" in detail:
         return "invalid_auth_header"
     return "local_protocol_error"
