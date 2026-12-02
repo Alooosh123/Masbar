@@ -392,8 +392,8 @@ async def test_openrouter_vision_sends_minimal_qwen_image_request(monkeypatch, k
         kb=kb,
         api_key="test-openrouter-key",
         base_url="https://openrouter.ai/api/v1",
-        model="qwen/qwen3.8-27b",
-        response_format=False,
+        model="nvidia/nemotron-3.5-super-vl:free",
+        response_format=True,
         provider_name="openrouter",
     )
 
@@ -408,14 +408,14 @@ async def test_openrouter_vision_sends_minimal_qwen_image_request(monkeypatch, k
     assert call["url"] == "https://openrouter.ai/api/v1/chat/completions"
     assert call["headers"]["Authorization"] == "Bearer test-openrouter-key"
     assert call["headers"]["HTTP-Referer"] == "https://misbar.app"
-    assert payload["model"] == "qwen/qwen3.8-27b"
+    assert payload["model"] == "nvidia/nemotron-3.5-super-vl:free"
     assert "temperature" not in payload
-    assert "response_format" not in payload
+    assert payload["response_format"] == {"type": "json_object"}
     assert image_part == {
         "type": "image_url",
         "image_url": {"url": "data:image/jpeg;base64,AA=="},
     }
-    assert result.provider == "openrouter:qwen/qwen3.8-27b"
+    assert result.provider == "openrouter:nvidia/nemotron-3.5-super-vl:free"
     assert result.error == "no_match"
     assert result.visual_name_ar == "صمام صناعي"
 

@@ -56,7 +56,7 @@ def build_vision_adapter(kb: KnowledgeBase, settings: Settings):
             base_url=settings.openrouter_base_url,
             model=model,
             timeout_seconds=settings.vision_timeout_seconds,
-            response_format=False,
+            response_format=True,
             provider_name="openrouter",
         )
 

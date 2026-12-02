@@ -76,8 +76,8 @@ def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
         )
     if status_code == 404:
         return (
-            "vision_model_not_found",
-            "لم يعثر مزوّد الرؤية على النموذج أو نقطة الخدمة المحددة (HTTP 404). راجع اسم نموذج الرؤية وعنوان الخدمة.",
+            "vision_model_endpoint_unavailable",
+            "لم يجد OpenRouter نقطة استدلال نشطة للنموذج المحدد (HTTP 404). قد يكون معرّف النموذج موجودًا لكن لا يوجد مزوّد متاح حاليًا؛ استخدم نموذج رؤية له نقطة استدلال نشطة.",
             False,
         )
     if status_code == 429:
