@@ -108,3 +108,20 @@ def test_openrouter_parser_rejects_non_json_content():
     parsed, error = _extract_model_json({"choices": [{"message": {"content": "not json"}}]})
     assert parsed is None
     assert error == "invalid_provider_json"
+
+
+
+def test_openrouter_vision_can_use_qwen_multimodal_model(kb):
+    settings = Settings(
+        vision_provider="openrouter",
+        openrouter_api_key="test-openrouter-key",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        vision_model="qwen/qwen3.8-27b",
+    )
+    adapter = build_vision_adapter(kb, settings)
+
+    assert isinstance(adapter, OpenAIVisionAdapter)
+    assert adapter.provider_name == "openrouter"
+    assert adapter.model == "qwen/qwen3.8-27b"
+    assert adapter.base_url == "https://openrouter.ai/api/v1"
+    assert adapter.response_format is False
