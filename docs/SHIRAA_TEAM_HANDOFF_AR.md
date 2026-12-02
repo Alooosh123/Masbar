@@ -206,6 +206,6 @@
 - دليل إعداد Railway: `docs/RAILWAY_DEPLOYMENT_GUIDE_AR.md`.
 - اختبار CI التاريخي على main: 91 اختبار Backend. أحدث تشغيل موثق على فرع الإصلاح `46973358885` وصل إلى 200 اختبار Backend، وبناء Frontend ودور Docker smoke ووساطة API واستعادة الجلسة. لا يعتبر ذلك اختبار هاتف فعلي.
 
-**الحالة الحالية (3 ديسمبر 2026):** المشروع منشور على Railway في بيئة production بخدمتي Frontend وBackend. الواجهة العامة: https://frontend-production-9dd137e1.up.railway.app . لا يوجد نطاق Backend عام؛ تمرر الواجهة الطلبات عبر Nginx و`BACKEND_UPSTREAM`. آخر نشر موثق على main من commit `93500838476ecd5c14495b7fe333e65a5189af09` بحالة SUCCESS.
+**الحالة الحالية (3 ديسمبر 2026):** المشروع منشور على Railway في بيئة production بخدمتي Frontend وBackend. تم دمج PR #50 عبر commit `ba11ee2800bf8dd9938320c118fcab1fadafcc89`. آخر نشر ناجح للواجهة هو `4bbaefeb-9bd6-4069-857e-96d5175352fb`، وللخلفية `eebb2f82-dd8c-40cb-bb3d-03807de66158`، وكلتاهما Online وبدون مشكلات حرجة. الواجهة العامة: https://frontend-production-9dd137e1.up.railway.app . لا يوجد نطاق Backend عام؛ تمرر الواجهة الطلبات عبر Nginx و`BACKEND_UPSTREAM`. فحص صحة Frontend يستخدم `/`، وفحص Backend يستخدم `/health`. لم يُختبر اتصال AI provider حي بعد الدمج.
 
 **قيود العرض:** نجاح النشر لا يثبت استجابة مزود الرؤية أو المحادثة. إعدادات CI فقط تستخدم `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off`؛ لا نستنتج إعداد الإنتاج أو نجاح اتصال حي دون اختبار طلب فعلي. جميع سجلات قطع الصيانة الستة sample، لذلك لا تستخدم النسخة لتوجيه صيانة صناعية حقيقية.
