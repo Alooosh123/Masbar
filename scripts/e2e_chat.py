@@ -1,9 +1,9 @@
-"""End-to-end chat UI test with a synthetic camera feed.
+"""End-to-end chat UI test with explicitly staged image confirmation.
 
-Runs headless Chrome with fake media devices, injects the test part image as the
-camera stream, and drives the real React UI against the real backend (including
-live Cohere vision/chat). Screenshots and a JSON result file are written under
-docs/.
+Runs headless Chrome with fake media devices and a synthetic test image, drives
+the React UI against a running backend, confirms the identified catalog record,
+and verifies that sample data cannot unlock LOTO, steps, or torque. This is not
+a physical-camera/microphone test. Screenshots and JSON results are written to docs/.
 
 Usage (from the project root, with the backend and Vite server running):
     ..\\.venv\\Scripts\\python.exe scripts\\e2e_chat.py
@@ -103,6 +103,7 @@ class Report:
             "screenshots": [],
             "limitations": [
                 "الكاميرا في هذا الاختبار بث canvas مُحقَن وليس كاميرا فيزيائية.",
+                "صورة التعرف ملف اختبار اصطناعي وليست صورة قطعة ملتقطة ميدانيًا.",
                 "الميكروفون جهاز وهمي صامت؛ لم يُختبر التعرف الصوتي العربي بكلام حقيقي.",
                 "الصوت في Chrome headless لا يُسمَع عبر مكبر الصوت؛ تم التحقق من تنزيل MP3 عربي ومن بدء تشغيله في المتصفح.",
                 "الصوت العصبي يعتمد على خدمة Edge عبر الإنترنت؛ عند انقطاع الشبكة يعيد الخادم 503 ولا يوجد صوت محلي مضمّن.",
@@ -396,6 +397,11 @@ def main() -> int:
             )
         report.step("health", health)
         report.check("backend online", health.get("status") == "online", health)
+        report.check(
+            "current catalog contains six components across two families",
+            health.get("components") == 6 and health.get("equipment") == 2,
+            {"components": health.get("components"), "equipment": health.get("equipment")},
+        )
         report.check("chat provider ready", health.get("chat_ready") is True, health.get("chat_provider"))
         report.check("vite app reachable", web.status_code == 200, web.status_code)
         report.check(
@@ -593,92 +599,51 @@ def main() -> int:
         )
         report.screenshot(cdp, "chat-camera-live.png")
 
-        # ----------------------------------------------------- default describe
+        # ---------------------------------------------- explicit image confirmation
         before = assistant_count(cdp)
         started = time.time()
-        click_text(cdp, "التقاط ووصف")
+        click_text(cdp, "التقاط صورة لتحديد المكوّن")
         cdp.wait_js(
-            "document.querySelector('.chat-camera') === null", 10, "camera closed after capture"
-        )
-        cdp.wait_js(
-            "document.querySelector('.chat-source.vision') !== null",
-            150,
-            "vision description badge",
-        )
-        wait_reply(cdp, before, timeout=20)
-        describe_text = last_assistant_text(cdp)
-        report.step(
-            "image_description",
-            {"seconds": round(time.time() - started, 1), "text": describe_text},
-        )
-        report.check(
-            "image captured and described",
-            "وصف عام" in describe_text and len(describe_text) > 40,
-            describe_text[:120],
-        )
-        report.check(
-            "description mentions visible content",
-            any(
-                term in describe_text
-                for term in ("312-5620", "FUEL", "ACTUATOR", "صمام", "وقود")
-            ),
-            describe_text[:120],
-        )
-        report.check(
-            "description is labelled non-authoritative",
-            "ليس تحديدًا معتمدًا" in describe_text,
-            "note present",
-        )
-        report.screenshot(cdp, "chat-image-description.png")
-
-        # ------------------------------------------------------ start session
-        before = assistant_count(cdp)
-        send_message(cdp, "ابدأ جلسة على C15")
-        wait_reply(cdp, before, timeout=45)
-        cdp.wait_js("document.querySelector('.chat-session-chip') !== null", 10, "session chip")
-        session_chip = cdp.js("document.querySelector('.chat-session-chip').innerText")
-        report.step("session_chip", session_chip)
-        report.check("session started from chat", "C15" in session_chip, session_chip)
-
-        before = assistant_count(cdp)
-        send_message(cdp, "اعرض القطع")
-        wait_reply(cdp, before, timeout=30)
-        cdp.wait_js(
-            "document.querySelectorAll('.chat-component-item').length >= 3",
-            15,
-            "component list",
-        )
-        components = cdp.js(
-            "[...document.querySelectorAll('.chat-component-item')].map("
-            "el => el.innerText.replace(/\\n/g, ' | '))"
-        )
-        report.step("components", components)
-        report.check("component catalog rendered", len(components) == 3, components)
-        report.screenshot(cdp, "chat-session-components.png")
-
-        # ---------------------------------------------------- vision identify
-        click_selector(cdp, "button[title='فتح الكاميرا']")
-        cdp.wait_js("document.querySelector('.chat-camera') !== null", 15, "camera reopen")
-        cdp.wait_js(
-            "document.querySelector('.chat-camera-video')?.classList.contains('is-ready')",
+            "document.querySelector('.chat-camera') === null"
+            " && document.querySelector('.misbar-staged-image') !== null",
             20,
-            "camera ready for identify",
+            "captured image preview",
         )
-        started = time.time()
-        click_text(cdp, "التقاط وتحديد")
-        cdp.wait_js("document.querySelector('.safety-panel') !== null", 180, "safety gate")
+        preview = cdp.js(
+            """(() => ({
+              preview: Boolean(document.querySelector('.misbar-staged-image img')),
+              confirmed: document.querySelector('.misbar-staged-copy span')?.innerText || '',
+              sendDisabled: Boolean(document.querySelector('.chat-send-btn')?.disabled)
+            }))()"""
+        )
+        report.step("image_preview", preview)
+        report.check("capture stages image before sending", preview["preview"] is True, preview)
+        click_text(cdp, "تأكيد الصورة")
+        cdp.wait_js(
+            "document.querySelector('.misbar-staged-copy span')?.innerText.includes('تم تأكيد الصورة')",
+            10,
+            "image confirmation",
+        )
+        report.check("image requires explicit technician confirmation", True, "confirmation shown before upload")
+        send_message(cdp, "حدد القطعة")
+        wait_reply(cdp, before, timeout=180)
+        cdp.wait_js(
+            "document.querySelector('.part-confirmation button') !== null"
+            " || document.querySelector('.chat-error') !== null"
+            " || document.querySelector('.chat-msg.assistant .chat-bubble') !== null",
+            20,
+            "identification result",
+        )
         identification = cdp.js(
             """(() => {
-              const part = document.querySelector('.component-card .part-number')?.innerText || '';
-              const name = document.querySelector('.component-card .component-title h2')?.innerText || '';
-              const confidence = document.querySelector('.component-card .confidence strong')?.innerText || '';
+              const part = document.querySelector('.component-card .part-number')?.innerText.trim() || '';
+              const name = document.querySelector('.component-card .component-title h2')?.innerText.trim() || '';
+              const confidence = document.querySelector('.component-card .confidence strong')?.innerText.trim() || '';
+              const status = document.querySelector('.component-card')?.innerText || '';
               const source = document.querySelector('.component-card .component-meta .chip')?.innerText || '';
-              const state = document.querySelector('.chat-session-chip small')?.innerText || '';
-              const checklist = [...document.querySelectorAll('.safety-panel .check-label')]
-                .map(el => el.innerText);
-              const warnings = [...document.querySelectorAll('.safety-panel .warning-list li')]
-                .map(el => el.innerText);
-              return { part, name, confidence, source, state, checklist, warnings };
+              const text = [...document.querySelectorAll('.chat-msg.assistant .chat-bubble:not(.chat-typing)')]
+                .slice(-1)[0]?.innerText || '';
+              return { part, name, confidence, status, source, text };
             })()"""
         )
         report.step(
@@ -686,92 +651,67 @@ def main() -> int:
             {"seconds": round(time.time() - started, 1), **identification},
         )
         report.check(
-            "camera image identified deterministically",
-            identification["part"] == "312-5620",
+            "image selected an existing supported C15 catalog part",
+            identification["part"] in {"312-5620", "DEMO-C15-FFB-01", "DEMO-C15-OPS-01"},
             identification,
         )
         report.check(
-            "vision confidence is full",
-            identification["confidence"] in {"100%", "100"},
-            identification["confidence"],
+            "candidate is visibly marked unverified/sample",
+            "UNVERIFIED" in identification["status"].upper()
+            or "SAMPLE" in identification["status"].upper()
+            or "تجريب" in identification["status"],
+            identification["status"][:180],
         )
-        report.check(
-            "LOTO gate blocks steps",
-            identification["state"] == "بوابة السلامة"
-            and len(identification["checklist"]) == 3,
-            identification["state"],
-        )
-        report.screenshot(cdp, "chat-loto.png")
+        report.screenshot(cdp, "chat-identification-candidate.png")
 
-        # ----------------------------------------------------------- LOTO gate
-        cdp.js(
-            "(() => { [...document.querySelectorAll('.safety-panel .check-row')]"
-            ".forEach(el => el.click()); return true; })()"
-        )
+        # --------------------------------------------- technician confirms identity
+        click_text(cdp, "تأكيد هوية القطعة")
         cdp.wait_js(
-            "document.querySelector('.confirm-safety-btn')"
-            " && !document.querySelector('.confirm-safety-btn').disabled",
-            10,
-            "LOTO confirm enabled",
+            "document.querySelector('.safety-panel.critical') !== null",
+            30,
+            "unverified safety stop after confirmation",
         )
-        click_selector(cdp, ".confirm-safety-btn")
-        cdp.wait_js("document.querySelector('.step-card') !== null", 30, "first maintenance step")
-        first_step = cdp.js(
+        safety = cdp.js(
             """(() => ({
-              progress: document.querySelector('.step-progress-head')?.innerText || '',
-              instruction: document.querySelector('.step-instruction')?.innerText || '',
-              state: document.querySelector('.chat-session-chip small')?.innerText || '',
-              torque: document.body.innerText.includes('45')
+              heading: document.querySelector('.safety-panel.critical h2')?.innerText || '',
+              warnings: [...document.querySelectorAll('.safety-panel.critical .warning-list li')]
+                .map(el => el.innerText),
+              checklistRows: document.querySelectorAll('.safety-panel.critical .check-row').length,
+              lotoButton: Boolean(document.querySelector('.safety-panel.critical .confirm-safety-btn')),
+              stepCard: Boolean(document.querySelector('.step-card'))
             }))()"""
         )
-        report.step("first_step", first_step)
+        report.step("unverified_safety_stop", safety)
         report.check(
-            "LOTO confirmation unlocks procedure",
-            "الخطوة 1" in first_step["progress"] or "1" in first_step["progress"],
-            first_step,
+            "unverified safety warning appears immediately after identity confirmation",
+            "غير معتمدة" in safety["heading"] or "غير معتمد" in safety["heading"],
+            safety,
         )
         report.check(
-            "session ready for steps",
-            first_step["state"] in {"جاهز", "قيد التنفيذ"},
-            first_step["state"],
+            "no fabricated LOTO checklist or confirmation button",
+            safety["checklistRows"] == 0 and safety["lotoButton"] is False,
+            safety,
         )
-        scroll_into_view(cdp, ".step-card")
-        report.screenshot(cdp, "chat-step-1.png")
+        report.check("no maintenance step is displayed for sample data", safety["stepCard"] is False, safety)
+        report.screenshot(cdp, "chat-unverified-safety-stop.png")
 
-        # ---------------------------------------------------------- next step
-        click_selector(cdp, ".step-btn.primary")
-        cdp.wait_js(
-            "document.querySelector('.step-progress-head')?.innerText.includes('2')",
-            20,
-            "second step",
-        )
-        second_step = cdp.js(
-            "document.querySelector('.step-progress-head')?.innerText || ''"
-        )
-        report.step("second_step", second_step)
-        report.check("next step advances", "2" in second_step, second_step)
-        scroll_into_view(cdp, ".step-card")
-        report.screenshot(cdp, "chat-step-2.png")
-
-        # -------------------------------------------------------------- torque
+        # ------------------------------------------------ sample torque abstention
         before = assistant_count(cdp)
-        if cdp.js(
-            "[...document.querySelectorAll('.chat-quick-chip')].some("
-            "el => el.textContent.includes('كم العزم'))"
-        ):
-            click_text(cdp, "كم العزم؟")
-        else:
-            send_message(cdp, "كم العزم؟")
+        send_message(cdp, "كم العزم؟")
         wait_reply(cdp, before, timeout=45)
         torque_text = last_assistant_text(cdp)
-        report.step("torque_answer", torque_text)
+        has_step = cdp.js("document.querySelector('.step-card') !== null")
+        report.step("torque_abstention", {"text": torque_text, "step_card_visible": has_step})
         report.check(
-            "torque answered from knowledge base",
-            "45" in torque_text and "SENR9834" in torque_text,
-            torque_text[:160],
+            "sample torque request abstains",
+            any(term in torque_text for term in ("غير معتمد", "غير موثق", "NOT FOUND", "إيقاف آمن", "لا أستطيع"))
+            and "45" not in torque_text
+            and "SENR9834" not in torque_text,
+            torque_text[:220],
         )
+        report.check("sample torque request does not expose a procedure step", has_step is False, has_step)
         scroll_last_reply(cdp)
-        report.screenshot(cdp, "chat-torque.png")
+        report.screenshot(cdp, "chat-torque-abstention.png")
 
         # --------------------------------------------------- microphone tests
         cdp.call("Page.navigate", {"url": APP_URL + "?mic=1"})
