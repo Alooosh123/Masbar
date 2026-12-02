@@ -143,7 +143,7 @@ def main() -> None:
             f"/api/v1/sessions/{session_id}/step",
             json={"action": "next"},
         )
-        expect_blocked(next_step, "loto_required", "step before verified safety gate")
+        expect_blocked(next_step, "procedure_not_verified", "step before verified safety gate")
 
         step("7. Torque question must abstain and expose no sample value")
         torque = client.post(
