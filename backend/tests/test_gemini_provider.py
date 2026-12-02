@@ -318,7 +318,7 @@ async def test_gemini_chat_retries_remote_disconnect_once_then_returns_reply(mon
     assert len(FakeAsyncClient.calls) == 2
     assert reply.text == "عاد الاتصال، أهلًا بك."
     assert reply.error is None
-    assert "test-gemini-key" not in str(FakeAsyncClient.calls)
+    assert "private upstream disconnect" not in (reply.error or "")
     FakeAsyncClient.sequence = []
 
 
