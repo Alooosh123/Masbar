@@ -163,6 +163,56 @@ async def test_gemini_chat_normalizes_copy_pasted_bearer_key(monkeypatch):
     assert FakeAsyncClient.calls[-1]["headers"]["Authorization"] == "Bearer test-gemini-key"
 
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "pasted_key",
+    [
+        '"Bearer test-gemini-key"',
+        "'test-gemini-key'",
+        "Bearer test-\\ngemini-key",
+    ],
+)
+async def test_gemini_chat_normalizes_wrapped_or_multiline_key(monkeypatch, pasted_key):
+    FakeAsyncClient.calls = []
+    FakeAsyncClient.exception = None
+    FakeAsyncClient.sequence = []
+    FakeAsyncClient.response = FakeResponse(
+        {"choices": [{"message": {"content": "أهلًا بك."}}]}
+    )
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key=pasted_key)
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert reply.text == "أهلًا بك."
+    assert FakeAsyncClient.calls[-1]["headers"]["Authorization"] == "Bearer test-gemini-key"
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_reports_missing_key_separately(monkeypatch):
+    FakeAsyncClient.calls = []
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="  ")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert reply.error == "chat_provider_error: missing_auth_key"
+    assert FakeAsyncClient.calls == []
+
+
+@pytest.mark.asyncio
+async def test_gemini_chat_does_not_misclassify_unrelated_header_error(monkeypatch):
+    FakeAsyncClient.calls = []
+    FakeAsyncClient.exception = httpx.LocalProtocolError("Illegal header name X-invalid")
+    monkeypatch.setattr("app.adapters.chat.gemini_chat.httpx.AsyncClient", FakeAsyncClient)
+    adapter = GeminiChatAdapter(api_key="test-gemini-key")
+
+    reply = await adapter.reply("مرحبًا")
+
+    assert reply.error == "chat_provider_error: local_protocol_error"
+    FakeAsyncClient.exception = None
+
 @pytest.mark.asyncio
 async def test_gemini_chat_rejects_invalid_key_before_building_http_request(monkeypatch):
     FakeAsyncClient.calls = []
