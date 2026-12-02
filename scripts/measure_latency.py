@@ -227,7 +227,7 @@ def main() -> int:
 
     print()
     print_table(results)
-    if any(item.status == "FAILED" for item in results):
+    if any(item.status in {"FAILED", "HTTP_ERROR", "APP_ERROR"} for item in results):
         return 1
     return 0
 
