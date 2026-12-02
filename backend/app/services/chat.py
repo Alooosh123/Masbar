@@ -62,6 +62,12 @@ def _vision_provider_failure(error: str | None) -> tuple[str, str, bool] | None:
             "رفض مزوّد تحليل الصور بيانات المصادقة (HTTP 401). تحقّق من مفتاح مزوّد الرؤية المحدد في VISION_PROVIDER، ثم أعد المحاولة.",
             False,
         )
+    if status_code == 402:
+        return (
+            "vision_provider_payment_required",
+            "تعذّر تحليل الصورة لأن رصيد حساب OpenRouter أو حد الإنفاق للمفتاح غير كافٍ (HTTP 402). المشكلة مرتبطة بحدود الرصيد أو الإنفاق وليست بتوافق الصورة أو النموذج. أضف رصيدًا أو ارفع حد الإنفاق للمفتاح من إعدادات OpenRouter، ثم أعد المحاولة.",
+            False,
+        )
     if status_code == 403:
         return (
             "vision_provider_access_denied",
