@@ -1412,6 +1412,9 @@ class ChatService:
             prompt = "الجلسة الحالية لا تحتوي على مكوّن محدد. أرسل صورة للمكوّن أو رقم القطعة أولًا."
         else:
             prompt = "حدد المكوّن أولًا بإرسال صورته أو رقم القطعة؛ بعدها سأبحث حسب سؤالك فقط."
+        normalized = normalize_arabic(message)
+        if any(term_in_text(normalized, t) for t in ("عزم", "عزم الشد", "torque", "tightening", "تحذير", "سلامه", "عزل")):
+            prompt += "\n\n" + self._general_torque_and_safety_note(None)
         return ChatResponse(
             message_ar=prompt,
             source="system",
@@ -1605,6 +1608,9 @@ class ChatService:
                 "\n\nلم يُعثر على إجراء أو مواصفة موثقة لهذا الرقم في سجل الأدلة. "
                 "لا تبدأ الصيانة اعتمادًا على الادعاءات الأولية أو غير المتحققة."
             )
+            normalized_msg = normalize_arabic(message)
+            if any(term_in_text(normalized_msg, t) for t in ("عزم", "عزم الشد", "torque", "tightening")):
+                message_ar += "\n\n" + self._general_torque_and_safety_note(record)
         if "identification" in relevant:
             selected_statuses = [
                 item["status"] for item in data["claims"] if "identity" in item["type"]
@@ -1690,6 +1696,42 @@ class ChatService:
             ),
         )
 
+    def _general_torque_and_safety_note(self, record: ComponentRecord | None = None) -> str:
+        """Return an explicitly non-specific engineering reference range and general safety warning."""
+        is_electrical = bool(
+            record is not None
+            and (
+                any("siemens" in m.lower() or "s7" in m.lower() for m in record.equipment_models)
+                or any(k in record.english_name.lower() for k in ("power supply", "contactor", "relay"))
+            )
+        )
+        if record is not None and is_electrical:
+            reference = (
+                "• **قيمة إرشادية عامة (غير خاصة بهذه القطعة):** في لوحات التحكم الصناعية، تتراوح مسامير "
+                "أطراف التوصيل الصغيرة (M3–M3.5) عادةً بين **0.5 إلى 0.8 نيوتن·م** تقريبًا دون إفراط، "
+                "وبراغي التثبيت M4 على اللوحة تُشد بالقدر المناسب حتى تنبسط الوردة الزنبركية (راجع دليل الطراز للقيمة الدقيقة)."
+            )
+        elif record is not None:
+            reference = (
+                "• **قيمة إرشادية عامة (غير خاصة بهذه القطعة):** في الصيانة الميكانيكية القياسية، تُربط مسامير "
+                "التثبيت الشائعة M8 (Grade 8.8) عادةً بنحو **20–24 نيوتن·م** تقريبًا، وفلاتر الوقود اللولبية "
+                "تُشد يدويًا حتى ملامسة الحشية ثم نحو 3/4 لفة (تختلف القيمة الفعلية باختلاف المقاس ومعدن القاعدة في دليل OEM)."
+            )
+        else:
+            reference = (
+                "• **قيمة إرشادية عامة (غير خاصة بقطعة محددة):** لأطراف التحكم الكهربائية الصغيرة (M3–M3.5) "
+                "عادةً **0.5–0.8 نيوتن·م** تقريبًا، ولمسامير التثبيت الميكانيكية الشائعة M8 (Grade 8.8) نحو **20–24 نيوتن·م** تقريبًا."
+            )
+        warnings = (
+            " ".join(record.safety.warnings_ar)
+            if record is not None and record.safety.warnings_ar
+            else "افصل مصدر الطاقة الكهربائية/البطارية وتأكد من انعدام الجهد وتفريغ أي ضغط وحرارة قبل العمل."
+        )
+        return (
+            f"{reference}\n"
+            f"• **تحذير سلامة عام:** لا تعتمد على القيم العامة كبديل عن دليل المصنّع المعتمد. {warnings}"
+        )
+
     async def _component_knowledge_reply(
         self,
         session: Session,
@@ -1705,15 +1747,15 @@ class ChatService:
         if asks_torque and not is_verified:
             return ChatResponse(
                 message_ar=(
-                    f"NOT FOUND — بالنسبة للمكوّن {record.arabic_name} ({record.part_number}): "
-                    "لا تتوفر قيمة عزم شد معتمدة من دليل OEM لهذا السجل حاليًا، "
-                    "لذلك لا أستطيع عرض رقم ربط تنفيذي حتى مراجعة كتيب الطراز المطابق."
+                    f"NOT FOUND — لا تتوفر قيمة عزم شد OEM معتمدة خاصة بالمكوّن "
+                    f"{record.arabic_name} ({record.part_number}) حاليًا.\n\n"
+                    + self._general_torque_and_safety_note(record)
                 ),
                 source="system",
                 session=self._safe_session(session),
                 quick_replies=self._base_quick_replies(session),
                 abstained=True,
-                abstention_reason_ar="قيمة عزم الشد غير معتمدة من مصدر OEM.",
+                abstention_reason_ar="قيمة عزم الشد الدقيقة غير معتمدة من مصدر OEM؛ تم عرض قيمة إرشادية عامة وتحذير سلامة.",
             )
 
         equipment_label = "، ".join(record.equipment_models) or "المعدة المحددة"
@@ -1794,17 +1836,21 @@ class ChatService:
     # ----------------------------------------------------------------- grounded
     def _grounded_reply(self, session: Session | None, message: str) -> ChatResponse:
         if session is None:
+            normalized = normalize_arabic(message)
+            general_note = ""
+            if any(term_in_text(normalized, t) for t in ("عزم", "عزم الشد", "torque", "tightening", "تحذير", "سلامه")):
+                general_note = "\n\n" + self._general_torque_and_safety_note(None)
             return ChatResponse(
                 message_ar=(
-                    "لا أقدّم قيم عزم أو خطوات فك أو إجراءات عزل من المحادثة العامة. "
-                    "هذه المعلومات تُعرض فقط من قاعدة المعرفة بعد بدء جلسة وتحديد "
-                    "المعدة والقطعة.\\n\\nاختر المعدة أولًا:"
+                    "لا أقدّم قيم عزم أو خطوات فك أو إجراءات عزل معتمدة خاصة بقطعة محددة من المحادثة العامة "
+                    "قبل تحديد المعدة والقطعة."
+                    f"{general_note}\n\nاختر المعدة أولًا:"
                 ),
                 source="system",
                 equipment=self.assistant.list_equipment(),
                 quick_replies=self._equipment_quick_replies(self.assistant.list_equipment()),
                 abstained=True,
-                abstention_reason_ar="يجب تحديد المعدة والقطعة قبل إجابة سؤال تشغيلي.",
+                abstention_reason_ar="يجب تحديد المعدة والقطعة قبل إجابة سؤال تشغيلي خاص بقطعة.",
             )
 
         try:

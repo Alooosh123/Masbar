@@ -234,6 +234,13 @@ def test_demo_catalog_component_returns_clear_answers_instead_of_blank_not_found
             assert torque_res["abstained"] is True
             assert "NOT FOUND" in torque_res["message_ar"]
             assert "25" not in torque_res["message_ar"]
+            assert "قيمة إرشادية عامة" in torque_res["message_ar"]
+            assert "تحذير سلامة عام" in torque_res["message_ar"]
+
+            # General electrical reference + safety warning without active session
+            gen_res = client.post("/api/v1/chat", json={"message": "كم عزم الشد؟"}).json()
+            assert "قيمة إرشادية عامة" in gen_res["message_ar"]
+            assert "تحذير سلامة عام" in gen_res["message_ar"]
     finally:
         reset_caches()
         get_settings.cache_clear()
