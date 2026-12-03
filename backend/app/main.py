@@ -76,10 +76,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_wildcard_dev_cors = (
+    settings.environment.strip().lower() not in {"production", "prod"}
+    and settings.cors_origin_list == ["*"]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=settings.auth_required,
+    allow_origins=[] if _wildcard_dev_cors else settings.cors_origin_list,
+    allow_origin_regex=r"^https?://[^/]+$" if _wildcard_dev_cors else None,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
