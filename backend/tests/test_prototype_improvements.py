@@ -200,3 +200,40 @@ def test_unclear_image_returns_photography_guidance_and_quick_replies(client, mo
     assert body["abstained"] is True
     assert "لوحة البيانات" in body["message_ar"]
     assert "أرسل رقم القطعة" in body["quick_replies"]
+
+
+def test_demo_catalog_component_returns_clear_answers_instead_of_blank_not_found(monkeypatch):
+    monkeypatch.setenv("MANUAL_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    get_settings.cache_clear()
+    reset_caches()
+
+    try:
+        with TestClient(app) as client:
+            start = client.post("/api/v1/chat", json={"message": "ابدأ جلسة على C15"}).json()
+            sid = start["session"]["session_id"]
+            client.post("/api/v1/chat", json={"message": "حدد القطعة DEMO-C15-FFB-01", "session_id": sid})
+            confirm = client.post(f"/api/v1/sessions/{sid}/confirm").json()
+            assert confirm["safety_lockout"]["severity"] == "WARNING"
+
+            fn_res = client.post("/api/v1/chat", json={"message": "ما وظيفة هذا المكوّن؟", "session_id": sid}).json()
+            assert fn_res["abstained"] is False
+            assert "قاعدة فلتر الوقود" in fn_res["message_ar"]
+
+            diag_res = client.post("/api/v1/chat", json={"message": "كيف أشخص عطلًا؟", "session_id": sid}).json()
+            assert diag_res["abstained"] is False
+            assert "تسريب ديزل" in diag_res["message_ar"]
+            assert "DEMO-C15-FFG-01" in diag_res["message_ar"]
+
+            fix_res = client.post("/api/v1/chat", json={"message": "كيف أصلحه؟", "session_id": sid}).json()
+            assert fix_res["abstained"] is False
+            assert "خرطوم دخول الوقود" in fix_res["message_ar"]
+
+            torque_res = client.post("/api/v1/chat", json={"message": "كم عزم الشد؟", "session_id": sid}).json()
+            assert torque_res["abstained"] is True
+            assert "NOT FOUND" in torque_res["message_ar"]
+            assert "25" not in torque_res["message_ar"]
+    finally:
+        reset_caches()
+        get_settings.cache_clear()

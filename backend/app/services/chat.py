@@ -1447,13 +1447,13 @@ class ChatService:
         normalized = normalize_arabic(message)
         groups = {
             "identification": ("identify", "identity", "what is this", "part number", "اسم القطعه", "ما هذه", "ماهي", "ما هي", "رقم القطعه", "تعريف"),
-            "function": ("function", "purpose", "what does it do", "وظيفه", "وظيفة", "دور المكوّن", "ماذا يفعل"),
+            "function": ("function", "purpose", "what does it do", "وظيفه", "وظيفة", "دور المكوّن", "ماذا يفعل", "كيف يعمل"),
             "inspection": ("initial inspection", "inspection", "inspect", "فحص اولي", "فحص أولي", "معاينه", "معاينة"),
             "repair": ("repair", "fix", "اصلاح", "إصلاح", "اصلح"),
             "removal": ("remove", "removal", "dismantle", "فك", "ازاله", "إزالة"),
             "installation": ("install", "installing", "installation", "replace", "replacement", "تركيب", "استبدال", "بعد التركيب"),
-            "diagnostics": ("diagnos", "diagnose", "diagnosis", "diagnostic", "troubleshoot", "fault code", "test", "تشخيص", "فحص", "اختبار", "رمز عطل"),
-            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "low", "high", "drop", "leak", "overheat", "noise", "vibration", "سبب العطل", "اعراض", "أعراض", "فشل", "تسريب", "تهريب", "انخفاض", "ارتفاع"),
+            "diagnostics": ("diagnos", "diagnose", "diagnosis", "diagnostic", "troubleshoot", "fault code", "test", "تشخيص", "اشخص", "فحص", "اختبار", "رمز عطل"),
+            "failure": ("failure", "failed", "cause", "symptom", "symptoms", "low", "high", "drop", "leak", "overheat", "noise", "vibration", "سبب العطل", "عطل", "عطلا", "اعطال", "اعراض", "أعراض", "فشل", "تسريب", "تهريب", "انخفاض", "ارتفاع"),
             "specifications": ("spec", "voltage", "resistance", "ohm", "pressure", "dimension", "pinout", "torque", "مواصفات", "فولت", "جهد", "مقاومة", "ضغط", "أبعاد", "اطراف", "عزم", "شد"),
             "maintenance": ("maintenance", "service interval", "inspection interval", "صيانة", "فترة الصيانة", "فترات الصيانة"),
             "compatibility": ("compat", "fitment", "application", "engine", "compatible", "يناسب", "توافق", "انطباق", "المحركات", "المحرك"),
@@ -1525,16 +1525,15 @@ class ChatService:
 
         if self.settings.manual_search_available:
             manual_reply = await self._manual_search_reply(session, message)
-            # Source-bearing manual results (including NOT FOUND with
-            # unverified evidence) remain authoritative for this question.
+            # Keep manual results whenever actual indexed manual sources matched,
+            # otherwise fall through to structured component knowledge / general AI.
             if (
                 not manual_reply.abstained
                 or "المراجع:" in manual_reply.message_ar
                 or "المصادر التي طابقت نطاق السؤال:" in manual_reply.message_ar
-                or claim_reply is None
+                or "مؤشرات للمراجعة الهندسية" in manual_reply.message_ar
             ):
                 return manual_reply
-            return claim_reply
 
         if claim_reply is not None:
             return claim_reply
@@ -1542,6 +1541,10 @@ class ChatService:
         preliminary = self._preliminary_component_reply(message, session)
         if preliminary is not None:
             return preliminary
+
+        component_reply = await self._component_knowledge_reply(session, record, message, categories)
+        if component_reply is not None:
+            return component_reply
 
         missing_categories = self._missing_category_labels(categories)
         missing_text = "، ".join(missing_categories) if missing_categories else "المعلومة المطلوبة"
@@ -1687,6 +1690,107 @@ class ChatService:
             ),
         )
 
+    async def _component_knowledge_reply(
+        self,
+        session: Session,
+        record: ComponentRecord,
+        message: str,
+        categories: set[str],
+    ) -> ChatResponse | None:
+        """Provide clear, useful catalog + general engineering answers for selected components."""
+        normalized = normalize_arabic(message)
+        asks_torque = any(term_in_text(normalized, t) for t in ("عزم", "عزم الشد", "torque", "tightening"))
+        is_verified = self.assistant.guard.procedure_is_verified(record)
+
+        if asks_torque and not is_verified:
+            return ChatResponse(
+                message_ar=(
+                    f"NOT FOUND — بالنسبة للمكوّن {record.arabic_name} ({record.part_number}): "
+                    "لا تتوفر قيمة عزم شد معتمدة من دليل OEM لهذا السجل حاليًا، "
+                    "لذلك لا أستطيع عرض رقم ربط تنفيذي حتى مراجعة كتيب الطراز المطابق."
+                ),
+                source="system",
+                session=self._safe_session(session),
+                quick_replies=self._base_quick_replies(session),
+                abstained=True,
+                abstention_reason_ar="قيمة عزم الشد غير معتمدة من مصدر OEM.",
+            )
+
+        equipment_label = "، ".join(record.equipment_models) or "المعدة المحددة"
+        related_text = (
+            "، ".join(f"{p.name_ar} ({p.part_number})" for p in record.related_parts)
+            if record.related_parts else "لا توجد قطع مرتبطة مسجلة"
+        )
+        symptoms_text = (
+            " • ".join(record.symptoms_ar)
+            if record.symptoms_ar else "لا توجد أعراض مسجلة في السجل"
+        )
+        warnings_text = (
+            " ".join(record.safety.warnings_ar)
+            if record.safety.warnings_ar else "اتبع إجراءات عزل الطاقة والسلامة العامة للمعدة."
+        )
+        steps_lines = [
+            f"{step.step_number}. {step.instruction_ar}"
+            + (f" (الأداة: {step.tool_required_ar})" if step.tool_required_ar else "")
+            for step in record.steps
+        ]
+
+        # If a live chat provider is available and the user isn't asking for unverified numeric specs,
+        # combine catalog facts with a clear natural Arabic engineering explanation.
+        if self.chat is not None and "specifications" not in categories:
+            catalog_context = (
+                f"المكوّن المختار: {record.arabic_name} ({record.english_name}) — رمز السجل: {record.part_number}\n"
+                f"المعدة: {equipment_label}\n"
+                f"القسم: {record.section_title}\n"
+                f"الأعراض المسجلة: {symptoms_text}\n"
+                f"القطع المرتبطة: {related_text}\n"
+                f"تحذير السلامة العام: {warnings_text}\n"
+                f"خطوات إرشادية تجريبية: {' | '.join(steps_lines) if steps_lines else 'غير متاحة'}\n"
+                "ملاحظة مهمة: أجب بالعربية بوضوح وبشكل مفيد ومباشر عن سؤال المستخدم باستخدام هذه المعطيات "
+                "والمعرفة الهندسية العامة لهذا النوع من القطع، ولا تخترع أرقام عزم شد أو قياسات غير موجودة، "
+                "واختم بتنبيه مختصر أن البيانات إرشادية/تجريبية وتُراجع مع دليل المعدة."
+            )
+            try:
+                reply = await self.chat.reply(
+                    message=message,
+                    history=[],
+                    context=catalog_context,
+                )
+                safe_text = sanitize_user_facing_text(reply.text) if not reply.error else None
+                if safe_text:
+                    return ChatResponse(
+                        message_ar=safe_text,
+                        source="general",
+                        session=self._safe_session(session),
+                        quick_replies=self._base_quick_replies(session),
+                        abstained=False,
+                    )
+            except Exception:
+                logger.exception("Catalog-assisted chat reply failed; using deterministic catalog summary")
+
+        parts: list[str] = [
+            f"بخصوص **{record.arabic_name}** (`{record.part_number}` — {record.english_name}) ضمن **{equipment_label}**:",
+            f"• **التصنيف / القسم:** {record.section_title}",
+        ]
+        if categories.intersection({"diagnostics", "failure", "inspection"}) or not categories:
+            parts.append(f"• **أبرز الأعراض والمؤشرات:** {symptoms_text}")
+        if record.related_parts:
+            parts.append(f"• **القطع المرتبطة للفحص:** {related_text}")
+        if categories.intersection({"repair", "removal", "installation", "maintenance"}) and steps_lines:
+            parts.append("• **إرشادات العمل الأولية (بيانات عرض تجريبية للتوضيح):**\n  " + "\n  ".join(steps_lines))
+        if categories.intersection({"function", "identification", "specifications", "safety"}) or not steps_lines:
+            parts.append(f"• **تحذير السلامة العام:** {warnings_text}")
+        if not is_verified:
+            parts.append("ملاحظة: هذه البيانات إرشادية/تجريبية من سجل العرض وليست بدلًا عن دليل الشركة الصانعة المعتمد عند التنفيذ الميداني.")
+
+        return ChatResponse(
+            message_ar="\n".join(parts),
+            source="system",
+            session=self._safe_session(session),
+            quick_replies=self._base_quick_replies(session),
+            abstained=False,
+        )
+
     # ----------------------------------------------------------------- grounded
     def _grounded_reply(self, session: Session | None, message: str) -> ChatResponse:
         if session is None:
@@ -1735,6 +1839,13 @@ class ChatService:
         self, req: ChatRequest, session: Session | None, message: str
     ) -> ChatResponse:
         if self.chat is None:
+            record = self._record(session) if session is not None and session.part_confirmed else None
+            if record is not None and record.part_number != "312-5620":
+                knowledge_reply = await self._component_knowledge_reply(
+                    session, record, message, self._question_categories(message)
+                )
+                if knowledge_reply is not None:
+                    return knowledge_reply
             message_ar = (
                 "خدمة المحادثة العامة غير مهيأة حالياً. تحقق من إعداد CHAT_PROVIDER "
                 "ومفتاح المزوّد في إعدادات الخادم، ثم أعد المحاولة. لم يتم إنشاء إجابة تخمينية."
