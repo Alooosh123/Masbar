@@ -64,10 +64,16 @@ async function request<T>(
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = payload?.detail;
+      const fallbackMessage =
+        response.status === 504
+          ? "انتهت مهلة انتظار مزوّد تحليل الصور على الخادم. التقط صورة أصغر أو أعد المحاولة بعد قليل."
+          : response.status === 502 || response.status === 503
+            ? "الخدمة غير متاحة مؤقتًا على الخادم. أعد المحاولة بعد لحظات."
+            : "حدث خطأ غير متوقع في الخادم.";
       const message =
         typeof detail === "string"
           ? detail
-          : detail?.message_ar || "حدث خطأ غير متوقع في الخادم.";
+          : detail?.message_ar || fallbackMessage;
       throw new ApiError(message, response.status, detail?.code);
     }
     return payload as T;

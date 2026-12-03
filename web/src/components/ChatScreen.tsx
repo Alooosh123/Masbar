@@ -905,8 +905,41 @@ export function ChatScreen() {
     event.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) { setMicError("اختر ملف صورة صالحًا."); return; }
+
+    const stage = (dataUrl: string) => {
+      setHomeVisible(false);
+      setStagedImage(dataUrl);
+      setImageConfirmed(false);
+      setMicError(null);
+    };
+
     const reader = new FileReader();
-    reader.onload = () => { if (typeof reader.result === "string") { setHomeVisible(false); setStagedImage(reader.result); setImageConfirmed(false); setMicError(null); } };
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      const rawDataUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1280;
+        const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        if (!longest || (longest <= maxSide && rawDataUrl.length <= 450_000)) {
+          stage(rawDataUrl);
+          return;
+        }
+        const scale = Math.min(1, maxSide / longest);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          stage(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        stage(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => stage(rawDataUrl);
+      img.src = rawDataUrl;
+    };
     reader.onerror = () => setMicError("تعذر قراءة الصورة. حاول اختيارها مرة أخرى.");
     reader.readAsDataURL(file);
   }
