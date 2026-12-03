@@ -1,0 +1,199 @@
+{
+  "verified_from_manual": false,
+  "source_document_id": "siemens-s7-1200-system-manual-v47",
+  "source_page": 46,
+  "equipment_family": "Siemens S7-1200 Control Panel",
+  "manufacturer": "Siemens AG",
+  "disclaimer_ar": "بيانات مستخرجة من كتيب Siemens S7-1200 Programmable controller System Manual V4.7 12/2024 (وثيقة A5E02486680-AQ). تظل مسودة غير معتمدة حتى استكمال مطابقة لوحة البيانات والمراجعة الهندسية المستقلة من شخصين.",
+  "equipment_verification_evidence": {
+    "source_document_id": "siemens-s7-1200-system-manual-v47",
+    "source_document_number": "A5E02486680-AQ",
+    "source_revision": "V4.7 (12/2024)",
+    "source_sha256": "ed4887e051efff4592e3e01775a8e81b9504b6b6fead7e1a6b780e3d4d57f37e",
+    "source_page": 1127,
+    "equipment_model": "Siemens S7-1200 Control Panel",
+    "nameplate_reference": "[REPLACE_WITH_INTERNAL_ASSET_REF]",
+    "reviewed_by": "[REPLACE_WITH_REVIEWER_ID]",
+    "reviewed_at": "2026-12-03T19:30:00+03:00",
+    "approved_by": "[REPLACE_WITH_APPROVER_ID]",
+    "approved_at": "2026-12-03T19:45:00+03:00",
+    "approval_reference": "[REPLACE_WITH_APPROVAL_TICKET]",
+    "reviewed_scopes": ["identity"]
+  },
+  "components": [
+    {
+      "part_number": "6ES7214-1AG40-0XB0",
+      "english_name": "CPU 1214C DC/DC/DC",
+      "arabic_name": "وحدة المعالجة المركزية CPU 1214C (DC/DC/DC)",
+      "equipment_models": ["Siemens S7-1200 Control Panel"],
+      "manual_doc_id": "siemens-s7-1200-system-manual-v47",
+      "manual_page": 46,
+      "section_title": "5.3 Installation and removal procedures / A.7 CPU 1214C",
+      "torque_nm": null,
+      "tightening_sequence": "عند التثبيت على اللوحة ببراغي M4 ذات وردة زنبركية ومسطحة: شد بالقدر المناسب حتى تنبسط الوردة الزنبركية وتجنّب الشد المفرط (صفحة 48).",
+      "symptoms": [
+        "no power led",
+        "cpu diagnostic fault",
+        "module communication loss",
+        "loose din rail clip"
+      ],
+      "symptoms_ar": [
+        "انطفاء مؤشر التغذية (24V DC)",
+        "إشارة عطل تشخيصي على وحدة CPU",
+        "انقطاع اتصال وحدات التوسعة أو الشبكة",
+        "ارتخاء مشبك التثبيت على سكة DIN"
+      ],
+      "related_parts": [
+        {
+          "part_number": "6EP1332-1SH71",
+          "name_ar": "وحدة تغذية PM 1207 (24 فولت / 2.5 أمبير)",
+          "name_en": "PM 1207 Power Supply Module"
+        }
+      ],
+      "safety": {
+        "loto_required": true,
+        "severity": "CRITICAL",
+        "warnings_ar": [
+          "افصل الكهرباء بالكامل عن وحدة S7-1200 وجميع المعدات المرتبطة قبل التركيب أو الفك أو توصيل الأسلاك؛ العمل تحت الجهد يسبب صدمة كهربائية أو تشغيلًا غير متوقع (صفحة 46 و55).",
+          "يُمنع فصل المعدات في وجود أجواء قابلة للاشتعال أو الانفجار لتفادي خطر الحريق أو الانفجار (صفحة 47).",
+          "التزم بحماية التفريغ الكهروستاتيكي (ESD) عبر التأريض أو سوار المعصم المؤرض عند التعامل مع بطاقة الذاكرة أو مقبسها (صفحة 47).",
+          "لا تستخدم مفكًا أو أداة معدنية لفصل الوحدات المتلاصقة عن بعضها لتجنب تلف الموصلات (صفحة 52)."
+        ],
+        "checklist": [
+          {
+            "id": "s7_power_isolated",
+            "label_ar": "فصلت الطاقة الكهربائية عن وحدة S7-1200 وجميع المعدات المرتبطة وتأكدت من انعدام الجهد (صفحة 46 و55)"
+          },
+          {
+            "id": "s7_atmosphere_safe",
+            "label_ar": "تحققت من خلو بيئة العمل من أي أجواء قابلة للاشتعال أو الانفجار (صفحة 47)"
+          },
+          {
+            "id": "s7_esd_protection",
+            "label_ar": "التزمت بتأريض التفريغ الكهروستاتيكي (ESD) قبل لمس الموصلات أو بطاقة الذاكرة (صفحة 47)"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_number": 1,
+          "instruction_ar": "تأكد من فصل الطاقة الكهربائية تمامًا عن وحدة CPU 1214C وجميع أجهزة S7-1200 والمعدات المرتبطة قبل لمس الأطراف (صفحة 46 و52).",
+          "tool_required_ar": "جهاز قياس جهد معتمد + قفل عزل LOTO",
+          "warning_ar": "قد يؤدي عدم فصل التغذية إلى صدمة كهربائية أو تشغيل مفاجئ للمعدة (صفحة 46).",
+          "cue": {"cue_type": "DISCONNECT_PLUG", "color_hex": "#EF4444"}
+        },
+        {
+          "step_number": 2,
+          "instruction_ar": "افصل كتل الأطراف القابلة للإزالة (X10 وX11 وX12) والأسلاك وكابلات الاتصال عن وحدة CPU وفق الجدول 5-10 (صفحة 52 و1138).",
+          "tool_required_ar": "مفك معزول مناسب لكتل الأطراف",
+          "cue": {"cue_type": "DISCONNECT_PLUG", "color_hex": "#F59E0B"}
+        },
+        {
+          "step_number": 3,
+          "instruction_ar": "لفك الوحدة عن سكة DIN: اسحب مشبك السكة السفلي لتحرير CPU، ثم أدرها للأعلى وأخرجها من السكة؛ وإذا كانت مركبة على اللوحة ببراغي M4 ففك البراغي دون استخدام مفك للفصل بين الوحدات المتجاورة (صفحة 48 و52).",
+          "tool_required_ar": "مفك سحب مشبك السكة / مفك براغي M4",
+          "cue": {"cue_type": "PULL_ARROW", "direction": "OUT", "color_hex": "#F59E0B"}
+        },
+        {
+          "step_number": 4,
+          "instruction_ar": "لإعادة التركيب: علّق CPU أعلى سكة DIN واسحب المشبك السفلي ثم أدر الوحدة للأسفل واضغط المشبك للإغلاق (أو ثبّتها بمسامير Pan Head M4 مع وردة زنبركية ومسطحة حتى تنبسط الوردة دون شد مفرط، صفحة 48)، ثم أعد كتل الأطراف وتأكد من تغذية 20.4–28.8 V DC القطبية L+/M (صفحة 53 و1132 و1138).",
+          "tool_required_ar": "مفك مناسب + جهاز فحص التوصيل والقطبية (24V DC)",
+          "verification_ar": "تحقق من استقرار الوحدة على السكة واكتمال تعشيق كتل الأطراف وتطابق توصيل L+/M قبل إعادة الطاقة (صفحة 53 و1138).",
+          "cue": {"cue_type": "ROTATE_CW", "color_hex": "#10B981"}
+        }
+      ],
+      "verification_evidence": {
+        "source_document_id": "siemens-s7-1200-system-manual-v47",
+        "source_document_number": "A5E02486680-AQ",
+        "source_revision": "V4.7 (12/2024)",
+        "source_sha256": "ed4887e051efff4592e3e01775a8e81b9504b6b6fead7e1a6b780e3d4d57f37e",
+        "source_page": 46,
+        "equipment_model": "Siemens S7-1200 Control Panel",
+        "nameplate_reference": "[REPLACE_WITH_INTERNAL_ASSET_REF]",
+        "reviewed_by": "[REPLACE_WITH_REVIEWER_ID]",
+        "reviewed_at": "2026-12-03T19:30:00+03:00",
+        "approved_by": "[REPLACE_WITH_APPROVER_ID]",
+        "approved_at": "2026-12-03T19:45:00+03:00",
+        "approval_reference": "[REPLACE_WITH_APPROVAL_TICKET]",
+        "reviewed_scopes": ["identity", "procedure", "safety"]
+      },
+      "notes_ar": "مسودة مستخرجة مباشرة من دليل Siemens S7-1200 V4.7 (صفحات 46–48، 52–55، 1127، 1132، 1138): أبعاد 110×100×75 مم، وزن 415 جم، تغذية 20.4 إلى 28.8 فولت DC، استبدال بطراز مطابق. تتطلب مطابقة لوحة البيانات والاعتماد المزدوج قبل التفعيل."
+    },
+    {
+      "part_number": "6EP1332-1SH71",
+      "english_name": "PM 1207 Power Supply Module (24V DC / 2.5A)",
+      "arabic_name": "وحدة التغذية PM 1207 (دخل 120/230V AC — خرج 24V DC / 2.5A)",
+      "equipment_models": ["Siemens S7-1200 Control Panel"],
+      "manual_doc_id": "siemens-s7-1200-system-manual-v47",
+      "manual_page": 1267,
+      "section_title": "A.22.1 PM 1207 power module / Table C-11",
+      "torque_nm": null,
+      "symptoms": [
+        "no 24v dc output",
+        "power module overload",
+        "ac input failure"
+      ],
+      "symptoms_ar": [
+        "انعدام خرج 24 فولت DC لتغذية CPU 1214C",
+        "انطفاء لوحة التحكم رغم توفر جهد الدخل 120/230V AC",
+        "تذبذب تغذية المستشعرات والحساسات"
+      ],
+      "related_parts": [
+        {
+          "part_number": "6ES7214-1AG40-0XB0",
+          "name_ar": "وحدة المعالجة المركزية CPU 1214C (DC/DC/DC)",
+          "name_en": "CPU 1214C DC/DC/DC"
+        }
+      ],
+      "safety": {
+        "loto_required": true,
+        "severity": "CRITICAL",
+        "warnings_ar": [
+          "افصل جميع مصادر التيار المتردد والمستمر (120/230V AC و24V DC) وتأكد من انعدام الجهد قبل لمس أطراف وحدة التغذية (صفحة 46 و55).",
+          "لا تقم بفصل أو توصيل أي جهاز في بيئة قابلة للاشتعال أو الانفجار (صفحة 47)."
+        ],
+        "checklist": [
+          {
+            "id": "pm1207_ac_isolated",
+            "label_ar": "فصلت مصدر الدخل 120/230V AC وأقفلت القاطع ببطاقة LOTO (صفحة 46 و55)"
+          },
+          {
+            "id": "pm1207_zero_voltage",
+            "label_ar": "تحققت بجهاز القياس أن الجهد صفر على أطراف الدخل والخرج (صفحة 55)"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step_number": 1,
+          "instruction_ar": "افصل التغذية الرئيسية 120/230V AC عن اللوحة وتأكد بجهاز القياس من انعدام الجهد على أطراف PM 1207 قبل أي عمل (صفحة 46 و55).",
+          "tool_required_ar": "جهاز قياس جهد معتمد + قفل عزل LOTO",
+          "cue": {"cue_type": "DISCONNECT_PLUG", "color_hex": "#EF4444"}
+        },
+        {
+          "step_number": 2,
+          "instruction_ar": "افصل أسلاك الدخل (120/230V AC) وأسلاك الخرج (24V DC) مع توثيق القطبية، ثم فك الوحدة عن سكة التثبيت واستبدلها برقم القطعة المطابق 6EP1332-1SH71 (صفحة 1267 و1277).",
+          "tool_required_ar": "مفك كهربائي معزول",
+          "verification_ar": "تأكد من صحة قطبية خرج 24V DC / 2.5A قبل توصيل الأحمال وفق صفحة 1267.",
+          "cue": {"cue_type": "ROTATE_CW", "color_hex": "#10B981"}
+        }
+      ],
+      "verification_evidence": {
+        "source_document_id": "siemens-s7-1200-system-manual-v47",
+        "source_document_number": "A5E02486680-AQ",
+        "source_revision": "V4.7 (12/2024)",
+        "source_sha256": "ed4887e051efff4592e3e01775a8e81b9504b6b6fead7e1a6b780e3d4d57f37e",
+        "source_page": 1267,
+        "equipment_model": "Siemens S7-1200 Control Panel",
+        "nameplate_reference": "[REPLACE_WITH_INTERNAL_ASSET_REF]",
+        "reviewed_by": "[REPLACE_WITH_REVIEWER_ID]",
+        "reviewed_at": "2026-12-03T19:30:00+03:00",
+        "approved_by": "[REPLACE_WITH_APPROVER_ID]",
+        "approved_at": "2026-12-03T19:45:00+03:00",
+        "approval_reference": "[REPLACE_WITH_APPROVAL_TICKET]",
+        "reviewed_scopes": ["identity", "procedure", "safety"]
+      },
+      "notes_ar": "مسودة مستخرجة مباشرة من دليل Siemens S7-1200 System Manual V4.7 (صفحات 1267 و1277) مع احتياطات العزل من صفحات 46 و47 و55؛ بانتظار مطابقة لوحة البيانات والاعتماد المزدوج."
+    }
+  ]
+}
