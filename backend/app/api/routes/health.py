@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.adapters.chat.factory import chat_is_configured
 from app.adapters.tts.edge import tts_is_available
+from app.adapters.voice.asr import asr_is_configured, resolve_asr_provider
 from app.deps import get_assistant, get_kb, get_manual_library, get_oem_registry
 from app.domain.api_models import HealthResponse
 
@@ -29,6 +30,8 @@ def health() -> HealthResponse:
         demo_mode=settings.demo_mode,
         chat_provider=settings.chat_provider if chat_is_configured(settings) else "disabled",
         chat_ready=chat_is_configured(settings),
+        asr_provider=resolve_asr_provider(settings) or "disabled",
+        asr_ready=asr_is_configured(settings),
         tts_provider=settings.tts_provider if tts_is_available(settings.tts_provider) else "disabled",
         tts_ready=tts_is_available(settings.tts_provider),
         manufacturers=get_oem_registry().count,

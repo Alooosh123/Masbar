@@ -184,6 +184,12 @@ class TtsRequest(BaseModel):
     voice: str | None = None
 
 
+class VoiceTranscribeResponse(BaseModel):
+    transcript: str
+    language: str
+    provider: str
+
+
 class MvpPartContract(BaseModel):
     name: str | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -275,6 +281,8 @@ class HealthResponse(BaseModel):
     demo_mode: bool
     chat_provider: str = "disabled"
     chat_ready: bool = False
+    asr_provider: str = "disabled"
+    asr_ready: bool = False
     tts_provider: str = "disabled"
     tts_ready: bool = False
     manufacturers: int = 0

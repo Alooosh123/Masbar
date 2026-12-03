@@ -19,10 +19,10 @@
 | محرك السلامة الحتمي (LOTO + العزم) | ✅ يُفرض على الخادم ولا يمكن تجاوزه من الواجهة أو المحادثة |
 | البحث في قاعدة المعرفة | ✅ استرجاع كتالوج + BM25 نصي للكتيبات عند تفعيل الفهرس والصلاحية |
 | سجل مصادر OEM الرسمية | ✅ **31 شركة و126 عائلة موديلات** مع روابط رسمية وبحث |
-| تحديد القطعة بالنص / الرقم / الصورة | ✅ Mock افتراضي + Cohere/OpenAI VLM اختياري |
+| تحديد القطعة بالنص / الرقم / الصورة | ✅ Mock افتراضي + OpenRouter / Cohere / Gemini / OpenAI VLM اختياري |
 | وصف الصور العامة | غير جزء من مسار MVP الحالي؛ كل صورة مرفوعة تدخل مسار تحديد المكوّن فقط |
 | الكاميرا داخل المحادثة | ✅ التقاط صورة، معاينة، تأكيد صريح قبل الإرسال، ثم تحديد المكوّن |
-| الصوت العربي (ASR/TTS) | ✅ TTS عصبي عربي من الخادم (`ar-SA-ZariyahNeural`) + ذاكرة صوتية محلية + ASR عربي في المتصفح |
+| الصوت العربي (ASR/TTS) | ✅ TTS عصبي عربي من الخادم (`ar-SA-ZariyahNeural`) + مسار ASR خادمي `/api/v1/voice/transcribe` (OpenAI / Gemini / OpenRouter) مع احتياط Web Speech في المتصفح |
 | الجلسات وسجل التدقيق | ✅ SQLite محلي دائم مع TTL واستعادة بعد إعادة تشغيل الخادم؛ Docker volume |
 | اختبار E2E آلي | يوجد سكربت Chrome/CDP مُحدّث؛ يستخدم صورة اختبار وكاميرا/ميكروفون وهميين، ولا يُعد اختبارًا ميدانيًا حتى تشغيله وتوثيق نتيجته الحالية |
 | كتيبات OEM (PDF) | ✅ استيعاب محلي + بحث BM25 مع مراجع صفحات؛ مقتطفات البحث معطلة افتراضياً في الإنتاج |
@@ -131,36 +131,69 @@ cd backend; ..\.venv\Scripts\python.exe -m pytest -q
 
 ---
 
-## 4. إضافة مفاتيح الذكاء الاصطناعي
+## 4. إضافة مفاتيح الذكاء الاصطناعي والصوت
 
-المشروع يعمل بدون أي مفتاح عبر `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off`، لكن الوصف الذكي والمحادثة العامة يحتاجان مزوّدًا. المزوّد المفعّل حاليًا هو Cohere:
+المشروع يعمل بدون أي مفتاح عبر `VISION_PROVIDER=mock` و`CHAT_PROVIDER=off` و`ASR_PROVIDER=off`، لكن تحليل الصور بالذكاء الاصطناعي والمحادثة العامة والتحويل الصوتي على الخادم تحتاج مزوّدًا. يدعم الخادم مزوّدي الرؤية والمحادثة بشكل موحّد عبر المتغيرات التالية:
 
-### الخيار A — Cohere (المزوّد المفعّل حاليًا)
+### الخيار A — OpenRouter (الافتراضي للمحادثة في `config.py`)
+
+```env
+VISION_PROVIDER=openrouter
+VISION_MODEL=nvidia/nemotron-3.5-super-vl:free
+CHAT_PROVIDER=openrouter
+CHAT_MODEL=qwen/qwen3.8-27b
+OPENROUTER_API_KEY=...
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+```
+
+> يلزم تحديد `VISION_MODEL` صراحةً عند تفعيل `VISION_PROVIDER=openrouter` (مثلاً `nvidia/nemotron-3.5-super-vl:free` أو `qwen/qwen3.8-27b`)؛ عدم ضبطه يرفع خطأ تهيئة عند الإقلاع.
+
+### الخيار B — Google Gemini (واجهة OpenAI-compatible + ASR خادمي)
+
+```env
+VISION_PROVIDER=gemini
+CHAT_PROVIDER=gemini
+GEMINI_VISION_MODEL=gemini-3.8-flash
+GEMINI_CHAT_MODEL=gemini-3.8-flash
+GEMINI_API_KEY=...
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+ASR_PROVIDER=auto
+```
+
+### الخيار C — Cohere (Chat v2 + Structured Outputs)
 
 ```env
 VISION_PROVIDER=cohere
 VISION_MODEL=command-a-vision-07-2025
 CHAT_PROVIDER=cohere
 CHAT_MODEL=command-a-plus-05-2026
-CHAT_TIMEOUT_SECONDS=45
+COHERE_VISION_MODEL=command-a-plus-05-2026
 COHERE_API_KEY=...
 COHERE_BASE_URL=https://api.cohere.com/v2
 ```
 
-### الخيار B — OpenAI أو أي بوابة متوافقة
+### الخيار D — OpenAI أو أي بوابة متوافقة
 
 ```env
 VISION_PROVIDER=openai
+VISION_MODEL=gpt-4o-mini
 OPENAI_API_KEY=...
 OPENAI_BASE_URL=https://api.openai.com/v1
-VISION_MODEL=gpt-4o-mini
+ASR_PROVIDER=openai
+OPENAI_ASR_MODEL=gpt-4o-mini-transcribe
 ```
 
-يمكن استخدام OpenRouter عبر الخيار B بوضع `OPENAI_BASE_URL=https://openrouter.ai/api/v1` ومفتاح OpenRouter في `OPENAI_API_KEY`، بشرط توفّر رصيد في الحساب.
+### التحويل الصوتي على الخادم (Server-side ASR)
+
+- مسار `POST /api/v1/voice/transcribe` يستقبل التسجيلات الصوتية (`webm / ogg / mp4 / m4a / mp3 / wav / flac / aac` حتى 10 MB) ويعيد النص العربي للواجهة قبل إرساله إلى `/api/v1/chat`.
+- الإعداد الافتراضي `ASR_PROVIDER=auto` يفعّل `openai` عند توفر `OPENAI_API_KEY`، وإلا `gemini` عند توفر `GEMINI_API_KEY`، ويبقى معطلًا (`asr_ready: false`) عند غيابهما. لاستخدام OpenRouter للصوت يلزم ضبط `ASR_PROVIDER=openrouter` صراحةً.
+- عند عدم توفر ASR على الخادم (`asr_ready: false`)، تعود الواجهة تلقائيًا إلى `Web Speech API` في المتصفح إذا كان مدعومًا.
+
+### خطوات التفعيل والتحقق
 
 1. عدّل `.env` في جذر المشروع ثم أعد تشغيل الخادم.
-2. تحقق: `GET /health` يجب أن يعيد `vision_provider: "cohere"` و`chat_provider: "cohere"` و`chat_ready: true`.
-3. إذا تُرك `VISION_MODEL` أو `CHAT_MODEL` فارغًا، يستخدم الخادم النموذج الافتراضي للمزوّد.
+2. تحقق من `GET /health` لمطابقة `vision_provider` و`vision_ready` و`chat_provider` و`chat_ready` و`asr_provider` و`asr_ready`.
+3. إذا تُرك `VISION_MODEL` فارغًا مع `cohere` أو `openai` أو `gemini`، يستخدم الخادم النموذج الافتراضي لكل مزوّد (بينما يتطلب `openrouter` تحديد `VISION_MODEL`).
 4. لتعطيل المحادثة العامة مع إبقاء أوامر الجلسة والكاميرا تعمل: `CHAT_PROVIDER=off`.
 
 ملاحظات مهمة:

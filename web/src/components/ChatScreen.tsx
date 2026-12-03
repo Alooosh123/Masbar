@@ -4,6 +4,8 @@ import { ApiError, api } from "../lib/api";
 import { useAuthUser } from "./AuthContext";
 import {
   createArabicRecognizer,
+  mediaRecordingSupported,
+  pickSupportedAudioMimeType,
   recognitionSupported,
   speakArabic,
   stopSpeaking,
@@ -331,6 +333,7 @@ export function ChatScreen() {
   const [session, setSession] = useState<AssistantResponse | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -345,6 +348,11 @@ export function ChatScreen() {
   const busyRef = useRef(false);
   const autoSpeakRef = useRef(autoSpeak);
   const listeningRef = useRef(false);
+  const draftInputModeRef = useRef<"voice" | "text">("text");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const mediaAbortedRef = useRef(false);
   const recognitionRef = useRef<any>(null);
   const recognitionTextRef = useRef("");
   const recognitionManualStopRef = useRef(false);
@@ -392,6 +400,15 @@ export function ChatScreen() {
       try {
         recognitionManualStopRef.current = true;
         recognitionRef.current?.abort();
+      } catch {
+        /* ignore */
+      }
+      try {
+        mediaAbortedRef.current = true;
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          mediaRecorderRef.current.stop();
+        }
+        mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
       } catch {
         /* ignore */
       }
@@ -632,10 +649,114 @@ export function ChatScreen() {
       setMicError("لم يتم التقاط كلام واضح. اضغط الميكروفون وحاول مرة أخرى أو استخدم الكتابة.");
       return;
     }
+    draftInputModeRef.current = "voice";
     setDraft(transcript);
   }
 
+  function releaseMediaStream() {
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+    mediaRecorderRef.current = null;
+  }
+
+  async function startServerRecording() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const format = pickSupportedAudioMimeType();
+      const recorder = format.mimeType
+        ? new MediaRecorder(stream, { mimeType: format.mimeType })
+        : new MediaRecorder(stream);
+
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      mediaAbortedRef.current = false;
+
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        listeningRef.current = false;
+        setListening(false);
+        releaseMediaStream();
+        setMicError("تعذر تسجيل الصوت من الميكروفون. تحقق من الإذن أو استخدم الكتابة.");
+      };
+
+      recorder.onstop = () => {
+        const chunks = audioChunksRef.current;
+        const mimeType = recorder.mimeType || format.mimeType || "audio/webm";
+        audioChunksRef.current = [];
+        listeningRef.current = false;
+        setListening(false);
+        releaseMediaStream();
+
+        if (mediaAbortedRef.current) return;
+        const audioBlob = new Blob(chunks, { type: mimeType });
+        if (!audioBlob.size) {
+          setMicError("لم يتم التقاط صوت واضح. اضغط الميكروفون وحاول مرة أخرى.");
+          return;
+        }
+
+        setTranscribing(true);
+        setMicError(null);
+        void api
+          .transcribeVoice(audioBlob, `recording.${format.extension}`, "ar")
+          .then((result) => {
+            const transcript = result.transcript.trim();
+            if (!transcript) {
+              setMicError("لم يتم التقاط كلام واضح. حاول مرة أخرى أو استخدم الكتابة.");
+              return;
+            }
+            draftInputModeRef.current = "voice";
+            setDraft(transcript);
+          })
+          .catch((err) => {
+            setMicError(
+              err instanceof Error
+                ? err.message
+                : "تعذر تحويل الصوت إلى نص على الخادم. استخدم الكتابة."
+            );
+          })
+          .finally(() => {
+            setTranscribing(false);
+          });
+      };
+
+      listeningRef.current = true;
+      setListening(true);
+      setMicError(null);
+      recorder.start();
+    } catch (err) {
+      listeningRef.current = false;
+      setListening(false);
+      releaseMediaStream();
+      if (err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+        setMicError("لم يُسمح باستخدام الميكروفون. راجع إذن الموقع في المتصفح.");
+      } else {
+        setMicError("تعذر فتح الميكروفون للتسجيل. تحقق من توصيله وإذن المتصفح.");
+      }
+    }
+  }
+
   function stopListening() {
+    if (mediaRecorderRef.current) {
+      listeningRef.current = false;
+      setListening(false);
+      if (mediaRecorderRef.current.state !== "inactive") {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          releaseMediaStream();
+        }
+      } else {
+        releaseMediaStream();
+      }
+      return;
+    }
+
     recognitionManualStopRef.current = true;
     listeningRef.current = false;
     setListening(false);
@@ -655,10 +776,16 @@ export function ChatScreen() {
   }
 
   function startListening() {
-    if (listeningRef.current) return;
+    if (listeningRef.current || transcribing) return;
     setMicError(null);
+
+    if (health?.asr_ready && mediaRecordingSupported()) {
+      void startServerRecording();
+      return;
+    }
+
     if (!recognitionSupported()) {
-      setMicError("هذا المتصفح لا يدعم تحويل الكلام إلى نص. استخدم الكتابة.");
+      setMicError("التعرف الصوتي غير متاح في هذا المتصفح، وخدمة التحويل على الخادم غير مفعّلة. استخدم الكتابة.");
       return;
     }
 
@@ -689,6 +816,7 @@ export function ChatScreen() {
       }
       if (finalText.trim()) {
         recognitionTextRef.current = `${recognitionTextRef.current} ${finalText}`.trim();
+        draftInputModeRef.current = "voice";
         setDraft(recognitionTextRef.current);
       }
     };
@@ -789,10 +917,12 @@ export function ChatScreen() {
     if (stagedImage && !imageConfirmed) { setMicError("أكد الصورة أولاً قبل إرسالها للتحليل."); return; }
     if (busyRef.current) return;
     const image = stagedImage;
+    const inputMode = draftInputModeRef.current;
+    draftInputModeRef.current = "text";
     setStagedImage(null);
     setImageConfirmed(false);
     setMicError(null);
-    void send(text, image ? { image, mode: "identify" } : undefined);
+    void send(text, image ? { image, mode: "identify", inputMode } : { inputMode });
   }
 
   function resetConversation() {
@@ -1139,12 +1269,13 @@ export function ChatScreen() {
             type="button"
             className={`chat-tool-btn mic ${listening ? "is-listening" : ""}`}
             onClick={() => (listening ? stopListening() : void startListening())}
+            disabled={transcribing}
             aria-label={listening ? "إيقاف الاستماع" : "بدء الاستماع"}
             title={listening ? "إيقاف الاستماع" : "التحدث"}
           >
             {listening ? <StopIcon size={20} /> : <MicIcon size={22} />}
             {listening && <span className="chat-mic-ring" aria-hidden="true" />}
-            <span className="misbar-tool-label">{listening ? "إيقاف" : "اسأل بصوتك"}</span>
+            <span className="misbar-tool-label">{transcribing ? "تحويل…" : listening ? "إيقاف" : "اسأل بصوتك"}</span>
           </button>
 
           <textarea
@@ -1152,7 +1283,10 @@ export function ChatScreen() {
             className="chat-input"
             rows={1}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              draftInputModeRef.current = "text";
+              setDraft(event.target.value);
+            }}
             onKeyDown={handleComposerKeyDown}
             placeholder={
               listening
@@ -1177,9 +1311,15 @@ export function ChatScreen() {
           <span className={micError || voiceError ? "is-error" : ""}>
             {micError ||
               voiceError ||
-              (listening
-                ? "أستمع الآن… بعد الإيقاف راجع النص ثم اضغط إرسال."
-                : recognitionSupported() ? "الصوت والكاميرا متاحان؛ راجع الصورة والسؤال قبل الإرسال." : "التعرف الصوتي غير مدعوم في هذا المتصفح؛ استخدم الكتابة، وتأكد من السماح بالميكروفون عند استخدام متصفح يدعم الصوت.")}
+              (transcribing
+                ? "جاري تحويل التسجيل الصوتي إلى نص على الخادم..."
+                : listening
+                  ? health?.asr_ready && mediaRecordingSupported()
+                    ? "أسجّل صوتك الآن… اضغط إيقاف لتحويله إلى نص."
+                    : "أستمع الآن… بعد الإيقاف راجع النص ثم اضغط إرسال."
+                  : (health?.asr_ready && mediaRecordingSupported()) || recognitionSupported()
+                    ? "الصوت والكاميرا متاحان؛ راجع الصورة والسؤال قبل الإرسال."
+                    : "التعرف الصوتي غير مدعوم في هذا المتصفح؛ استخدم الكتابة، وتأكد من السماح بالميكروفون عند استخدام متصفح يدعم الصوت.")}
           </span>
           <span className="chat-powered" title="حالة مزودي الذكاء الاصطناعي">
             {health?.chat_ready
@@ -1191,6 +1331,7 @@ export function ChatScreen() {
               : health?.vision_provider === "mock"
                 ? "الرؤية: محاكاة"
                 : "الرؤية: غير مهيأة"}
+            {health?.asr_ready ? " · الصوت: خادم" : ""}
           </span>
         </div>
       </footer>}

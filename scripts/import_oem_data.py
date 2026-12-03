@@ -83,6 +83,7 @@ def _prepare(payload: dict) -> dict:
         "equipment_family": family,
         "manufacturer": manufacturer,
         "data_status": "verified",
+        "equipment_verification_evidence": payload.get("equipment_verification_evidence"),
         "disclaimer_ar": payload.get(
             "disclaimer_ar",
             "بيانات مستوردة من كتيب خدمة OEM معتمد. راجع رقم المستند والصفحة "

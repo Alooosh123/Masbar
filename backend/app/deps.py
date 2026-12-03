@@ -5,6 +5,7 @@ from app.adapters.chat.factory import build_chat_adapter
 from app.adapters.tts.edge import EdgeTtsAdapter
 from app.adapters.vision.factory import build_vision_adapter
 from app.adapters.vision.mock import MockVisionAdapter
+from app.adapters.voice.asr import VoiceAsrAdapter, build_asr_adapter
 from app.core.config import Settings, get_settings
 from app.knowledge.loader import KnowledgeBase, load_knowledge_base
 from app.knowledge.manual_index import ManualLibrary
@@ -114,12 +115,17 @@ def get_chat_service() -> ChatService:
 
 @lru_cache
 def get_tts_adapter() -> EdgeTtsAdapter:
-    settings: Settings = get_settings()
+    settings = get_settings()
     return EdgeTtsAdapter(
         default_voice=settings.tts_voice,
         timeout_seconds=settings.tts_timeout_seconds,
         cache_dir=settings.tts_cache_dir,
     )
+
+
+@lru_cache
+def get_asr_adapter() -> VoiceAsrAdapter | None:
+    return build_asr_adapter(get_settings())
 
 
 def reset_caches() -> None:
@@ -134,4 +140,5 @@ def reset_caches() -> None:
     get_assistant.cache_clear()
     get_chat_service.cache_clear()
     get_tts_adapter.cache_clear()
+    get_asr_adapter.cache_clear()
     get_settings.cache_clear()

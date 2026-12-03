@@ -1,0 +1,112 @@
+{
+  "verified_from_manual": false,
+  "source_document_id": "grundfos-cr-135-model-a",
+  "source_page": 9,
+  "equipment_family": "Grundfos CR 5 Model A",
+  "manufacturer": "Grundfos",
+  "disclaimer_ar": "بيانات مستخرجة من كتيب Grundfos Service instructions — CR 1, CR 3 and CR 5 Model A (وثيقة 96546866 0407). تظل مسودة غير معتمدة حتى استكمال مطابقة لوحة البيانات والمراجعة الهندسية المستقلة من شخصين.",
+  "equipment_verification_evidence": {
+    "source_document_id": "grundfos-cr-135-model-a",
+    "source_document_number": "96546866 0407",
+    "source_revision": "0407 GB (2007-04)",
+    "source_sha256": "6fed5f8e9281285d51e1cd3d1c842d84a25115be96ecc9d72cd62eb9b9e7a88b",
+    "source_page": 2,
+    "equipment_model": "Grundfos CR 5 Model A",
+    "nameplate_reference": "[REPLACE_WITH_INTERNAL_ASSET_REF]",
+    "reviewed_by": "[REPLACE_WITH_REVIEWER_ID]",
+    "reviewed_at": "2026-12-03T10:00:00+03:00",
+    "approved_by": "[REPLACE_WITH_APPROVER_ID]",
+    "approved_at": "2026-12-03T10:30:00+03:00",
+    "approval_reference": "[REPLACE_WITH_APPROVAL_TICKET]",
+    "reviewed_scopes": ["identity"]
+  },
+  "components": [
+    {
+      "part_number": "POS-105",
+      "english_name": "Shaft Seal (M28, Pos. 105)",
+      "arabic_name": "مانع تسرب العمود (M28 — موضع الرسم 105)",
+      "equipment_models": ["Grundfos CR 5 Model A"],
+      "manual_doc_id": "grundfos-cr-135-model-a",
+      "manual_page": 9,
+      "section_title": "4.3 Replacement of shaft seal",
+      "torque_nm": 35.0,
+      "tightening_sequence": "اربط مانع تسرب العمود (M28، موضع 105) بعزم 35 نيوتن·م (صفحة 4)، ثم اربط براغي التثبيت الثلاثة (M5، موضع 113) بعزم 2.5 نيوتن·م بعد ضبط ارتفاع العمود 0.5x.",
+      "symptoms": ["shaft seal leakage", "water dripping below pump head", "seal wear"],
+      "symptoms_ar": ["تسرب عند مانع تسرب العمود", "تنقيط مياه أسفل رأس المضخة", "تآكل مانع التسرب"],
+      "related_parts": [
+        {"part_number": "POS-113", "name_ar": "مسمار تثبيت M5 (3 قطع)", "name_en": "Set screw M5 (3x)"},
+        {"part_number": "POS-7", "name_ar": "واقي القارنة", "name_en": "Coupling guard"},
+        {"part_number": "POS-9", "name_ar": "براغي القارنة", "name_en": "Coupling hexagon socket head screws"}
+      ],
+      "safety": {
+        "loto_required": true,
+        "severity": "CRITICAL",
+        "warnings_ar": [
+          "افصل التغذية الكهربائية عن المحرك واتبع إجراءات عزل الطاقة LOTO المعتمدة (القسم 4.1.1، صفحة 7).",
+          "أغلق صمامات العزل إن كانت مركبة لتجنب تصريف النظام أو انبعاث الضغط (القسم 4.1.1، صفحة 7).",
+          "افصل الكابل الكهربائي وفق اللوائح المحلية، وانتبه لمركز ثقل المضخة لمنع انقلابها خصوصًا في المضخات الطويلة (صفحة 7)."
+        ],
+        "checklist": [
+          {"id": "motor_power_disconnected", "label_ar": "فصلت التغذية الكهربائية عن المحرك وأقفلت القاطع (LOTO)"},
+          {"id": "isolating_valves_closed", "label_ar": "أغلقت صمامات العزل وتحققت من انعدام الضغط قبل الفك"},
+          {"id": "cable_and_stability_checked", "label_ar": "فصلت الكابل وفق اللوائح وتحققت من ثبات مركز ثقل المضخة"}
+        ]
+      },
+      "steps": [
+        {
+          "step_number": 1,
+          "instruction_ar": "فك المحرك والقارنة أولاً وفق القسم 4.2.1 (صفحة 8): فك براغي واقي القارنة (7a)، ثم براغي القارنة (9) ونصفي القارنة (10a) ومسمار العمود (10)، ثم براغي تثبيت المحرك (28) وارفع المحرك عن رأس المضخة.",
+          "tool_required_ar": "مفك PZ2 ومفاتيح ربط/سداسية مطابقة لمقاس البراغي (صفحة 5)",
+          "warning_ar": "لا تبدأ الفك قبل التحقق من فصل الكهرباء وإغلاق صمامات العزل (صفحة 7).",
+          "cue": {"cue_type": "DISCONNECT_PLUG", "color_hex": "#EF4444"}
+        },
+        {
+          "step_number": 2,
+          "instruction_ar": "رخِّ البراغي الثلاثة (موضع 113) بمقدار ربع لفة تقريبًا حتى يتحرر مانع التسرب من العمود، ثم فك مانع تسرب العمود (موضع 105) باستخدام مفتاح الصندوق الأنبوبي (موضع B، رقم SV2007) واسحبه عن العمود (القسم 4.3.1، صفحة 9).",
+          "tool_required_ar": "مفتاح صندوق أنبوبي SV2007 ومفتاح سداسي M5 - 2.5 مم SV2012 (صفحة 5)",
+          "cue": {"cue_type": "PULL_ARROW", "direction": "OUT", "color_hex": "#F59E0B"}
+        },
+        {
+          "step_number": 3,
+          "instruction_ar": "نظّف ونعّم طرف العمود عند الحاجة بشريط الصنفرة المرفق مع الطقم، ورطّبه بماء صابوني، ثم أدخل مانع التسرب الجديد باستخدام المفتاح (موضع B) واربطه في رأس المضخة بعزم 35 نيوتن·م (صفحة 4 و9).",
+          "tool_required_ar": "مفتاح صندوق أنبوبي SV2007 ومفتاح عزم 20-100 نيوتن·م SV0269 (صفحة 5-6)",
+          "requires_torque": true,
+          "torque_nm": 35.0,
+          "warning_ar": "استخدم الماء الصابوني فقط لترطيب طرف العمود عند التركيب كما ينص الدليل (صفحة 9).",
+          "cue": {"cue_type": "ROTATE_CW", "color_hex": "#10B981"}
+        },
+        {
+          "step_number": 4,
+          "instruction_ar": "ركّب مسمار العمود (10) ونصفي القارنة (10a) واربط براغي القارنة (9) بشكل مبدئي غير مشدود، ثم ركّب المحرك واربط براغي (28) قطريًا بالعزم المطابق لمقاس المسمار (صفحة 4 و9).",
+          "tool_required_ar": "مفتاح عزم مطابق لمقاس مسامير القارنة والمحرك (صفحة 4 و6)",
+          "cue": {"cue_type": "HIGHLIGHT_MESH", "color_hex": "#F59E0B"}
+        },
+        {
+          "step_number": 5,
+          "instruction_ar": "اضبط ارتفاع العمود والقارنة برفعه بمفك مناسب حتى المصد ثم خفضه لنصف الارتفاع (0.5x حسب الشكل 2، صفحة 9)، ثم شد براغي القارنة الأربعة (9) بالتساوي مع تساوي الفجوات، وشد براغي التثبيت الثلاثة (113) بعزم 2.5 نيوتن·م، ثم ركّب واقي القارنة (7) وبراغيه (7a) بعزم 2 نيوتن·م (صفحة 4 و9).",
+          "tool_required_ar": "مفك عزم 1-6 نيوتن·م SV0438 ورأس سداسي SV2012 (صفحة 6)",
+          "requires_torque": true,
+          "torque_nm": 2.5,
+          "verification_ar": "تحقق من تساوي الفجوة على جانبي القارنة (الشكل 1)، واختبر المضخة بعد التجميع وفق مواصفة الاختبار 96446769 (صفحة 7 و9).",
+          "cue": {"cue_type": "ROTATE_CW", "color_hex": "#10B981"}
+        }
+      ],
+      "verification_evidence": {
+        "source_document_id": "grundfos-cr-135-model-a",
+        "source_document_number": "96546866 0407",
+        "source_revision": "0407 GB (2007-04)",
+        "source_sha256": "6fed5f8e9281285d51e1cd3d1c842d84a25115be96ecc9d72cd62eb9b9e7a88b",
+        "source_page": 9,
+        "equipment_model": "Grundfos CR 5 Model A",
+        "nameplate_reference": "[REPLACE_WITH_INTERNAL_ASSET_REF]",
+        "reviewed_by": "[REPLACE_WITH_REVIEWER_ID]",
+        "reviewed_at": "2026-12-03T10:00:00+03:00",
+        "approved_by": "[REPLACE_WITH_APPROVER_ID]",
+        "approved_at": "2026-12-03T10:30:00+03:00",
+        "approval_reference": "[REPLACE_WITH_APPROVAL_TICKET]",
+        "reviewed_scopes": ["identity", "procedure", "torque", "safety"]
+      },
+      "notes_ar": "مسودة مستخرجة حرفيًا من كتيب Grundfos 96546866 0407 (صفحات 4 و5 و6 و7 و8 و9). تنبيه: POS-105 هو رقم موضع الرسم (Drawing Position) وليس رمزًا تجاريًا لنوع الختم (مثل HUBE/V أو HUUE/V في صفحة 3)، ومقاسات براغي المحرك (pos. 28) والقارنة (pos. 9) تختلف حسب قدرة المحرك؛ يجب مطابقة لوحة البيانات والمقاس قبل الاعتماد."
+    }
+  ]
+}
