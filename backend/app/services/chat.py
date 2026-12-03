@@ -895,8 +895,11 @@ class ChatService:
                     )
 
                 message_ar = (
-                    "لم أتمكن من تحديد سجل مناسب من الأدلة المقروءة. "
-                    "لن أستنتج الهوية من الشكل وحده. أرسل صورة أوضح لرقم القطعة ولوحة الشركة المصنّعة."
+                    "تعذّر الحسم التلقائي لعدم توفر علامة واضحة أو رقم قطعة مقروء في الصورة، "
+                    "ولن أستنتج الهوية من الشكل وحده.\n\n"
+                    "لتحسين دقة التعرّف:\n"
+                    "• وجّه الكاميرا مباشرة نحو لوحة البيانات أو رقم القطعة المحفور.\n"
+                    "• زِد الإضاءة وتجنّب الانعكاس أو الاهتزاز، أو اكتب رقم القطعة نصًا."
                 )
                 if evidence:
                     message_ar += "\n\nالأدلة المقروءة:\n" + "\n".join(evidence)
@@ -906,7 +909,7 @@ class ChatService:
                     session=None,
                     abstained=True,
                     abstention_reason_ar="لم تتوفر أدلة كافية لتحديد مرشح من كتالوج مسبار.",
-                    quick_replies=["إعادة التقاط الصورة"],
+                    quick_replies=["إعادة التقاط الصورة", "أرسل رقم القطعة", "ما المعدات المتاحة؟"],
                 )
 
             identified = response.identified_component
@@ -1123,10 +1126,18 @@ class ChatService:
         verified_hits = [hit for hit in hits if hit.verification_status == "VERIFIED"]
         if categories.intersection(procedure_categories):
             if not verified_hits:
+                review_preview = "\n".join(
+                    f"• مسودة مرجعية (UNVERIFIED): [{hit.section_title or 'قسم عام'} — صفحة PDF {hit.pdf_page_number}] "
+                    f"{sanitize_user_facing_text(hit.excerpt[:260])}"
+                    for hit in hits[:2]
+                )
                 return ChatResponse(
                     message_ar=(
                         "NOT FOUND — لا يوجد إجراء خاص بهذا المكوّن بحالة VERIFIED. "
                         "لن أحوّل المقاطع غير المتحقق منها إلى خطوات تنفيذية.\n\n"
+                        "مؤشرات للمراجعة الهندسية (غير معتمدة للتنفيذ المباشر):\n"
+                        f"{review_preview}\n\n"
+                        "لفتح خطوات الصيانة المعتمدة، يلزم استكمال مراجعة الدليل وتوثيق الاعتماد (nameplate_reference وreviewed_by وapproved_by وapproval_reference).\n\n"
                         + self._manual_source_lines(hits)
                     ),
                     source="system",
@@ -1141,7 +1152,7 @@ class ChatService:
 
         answerable_categories = {
             "repair", "removal", "installation", "maintenance",
-            "diagnostics", "failure", "safety",
+            "diagnostics", "failure", "safety", "function", "inspection", "compatibility",
         }
         allow_question_scoped_generation = bool(categories.intersection(answerable_categories))
         if self.chat is None or (

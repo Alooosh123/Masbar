@@ -149,7 +149,47 @@ _ARABIC_MANUAL_SYNONYMS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("المعالج المركزي", ("cpu", "central", "processing", "unit")),
     ("متحكم قابل للبرمجة", ("programmable", "controller")),
     ("وحدة تحكم قابلة للبرمجة", ("programmable", "controller")),
+    ("توصيل", ("wiring", "wire", "terminal", "connection")),
+    ("اسلاك", ("wiring", "wire", "terminal", "terminals")),
+    ("اطراف", ("terminal", "terminals", "pinout")),
+    ("جهد", ("voltage", "power", "supply")),
+    ("التغذية", ("power", "supply", "voltage")),
+    ("كهرباء", ("electrical", "voltage", "power")),
+    ("تشخيص", ("diagnostic", "diagnostics", "troubleshooting")),
+    ("عطل", ("fault", "error", "troubleshooting")),
+    ("اعطال", ("fault", "faults", "error", "troubleshooting")),
+    ("مؤشر", ("led", "indicator", "status")),
+    ("تركيب", ("installation", "install", "mounting", "assembly")),
+    ("تثبيت", ("mounting", "installation", "tightening")),
+    ("فك", ("removal", "remove", "disassembly", "dismantling")),
+    ("صيانة", ("maintenance", "service", "inspection")),
+    ("استبدال", ("replacement", "replace")),
+    ("عزم", ("torque", "tightening")),
+    ("شد", ("torque", "tightening")),
+    ("ضغط", ("pressure", "bar", "psi")),
+    ("تدفق", ("flow", "discharge")),
+    ("حرارة", ("temperature", "thermal", "overheating")),
+    ("سلامة", ("safety", "warning", "caution")),
+    ("عزل", ("isolation", "lockout", "loto", "disconnect")),
+    ("مضخة", ("pump", "centrifugal")),
+    ("محرك", ("motor", "engine", "drive")),
+    ("مدخلات", ("input", "inputs", "di")),
+    ("مخرجات", ("output", "outputs", "do")),
+    ("اتصال", ("communication", "profinet", "ethernet", "modbus")),
+    ("ابعاد", ("dimensions", "dimension", "mm")),
 )
+
+
+def _clean_excerpt(text: str, max_chars: int = 1050) -> str:
+    stripped = text.strip()
+    if len(stripped) <= max_chars:
+        return stripped
+    cutoff = stripped.rfind("\n", max_chars // 2, max_chars)
+    if cutoff < max_chars // 2:
+        cutoff = stripped.rfind(" ", max_chars // 2, max_chars)
+    if cutoff < max_chars // 2:
+        cutoff = max_chars
+    return stripped[:cutoff].rstrip()
 
 
 def _terms(text: str) -> list[str]:
@@ -419,7 +459,7 @@ class ManualLibrary:
                 continue
             if equipment_model and equipment_model not in document.equipment_models:
                 continue
-            chunk_terms = _terms(chunk.text)
+            chunk_terms = _terms(f"{chunk.section_title or ''} {chunk.text}")
             if component_terms:
                 # Match a complete, distinctive component identifier or name phrase.
                 # A generic token such as "valve", "seal", or "sensor" is not enough
@@ -472,14 +512,17 @@ class ManualLibrary:
                 df = document_frequency.get(term, 0)
                 inverse_frequency = math.log(1 + (total - df + 0.5) / (df + 0.5))
                 score += inverse_frequency * ((tf * 2.2) / (tf + 1.2))
-            normalized_chunk = normalize_arabic(chunk.text).lower()
+            normalized_chunk = normalize_arabic(f"{chunk.section_title or ''} {chunk.text}").lower()
+            normalized_section = normalize_arabic(chunk.section_title or "").lower()
             if query_phrase and len(query_phrase) >= 5 and query_phrase in normalized_chunk:
                 score += 2.0
+            if normalized_section and any(term in normalized_section for term in set(query_terms) if len(term) >= 3):
+                score += 1.5
             if score <= 0:
                 continue
 
             source_page = chunk.printed_page_number or chunk.pdf_page_number
-            excerpt = chunk.text[:520].strip()
+            excerpt = _clean_excerpt(chunk.text, max_chars=1050)
             hits.append(
                 ManualSearchHit(
                     document_id=document.doc_id,

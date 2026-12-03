@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from app.adapters.vision.base import VisionResult, clamp_box
+from app.adapters.vision.base import VisionResult, build_vision_result_from_parsed
 from app.knowledge.loader import KnowledgeBase
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,8 @@ class OpenAIVisionAdapter:
 
         candidates = self.kb.components_for(equipment_model) if equipment_model else list(self.kb.components.values())
         candidate_lines = "\n".join(
-            f"- {c.part_number} | {c.english_name} | {c.arabic_name}" for c in candidates
+            f"- {c.part_number} | {c.english_name} | {c.arabic_name} | المعدات: {', '.join(c.equipment_models)}"
+            for c in candidates
         ) or "لا توجد سجلات مرشحة في الكتالوج لهذا السياق."
         user_text = (
             f"سياق المعدة: {equipment_model or 'غير محدد'}\n"
@@ -141,86 +142,7 @@ class OpenAIVisionAdapter:
                 part_number=None, confidence=0.0, provider=provider, error=parse_error
             )
 
-        observed_part_number = str(parsed.get("observed_part_number") or "").strip() or None
-        manufacturer = str(parsed.get("manufacturer") or "").strip() or None
-        raw_markings = parsed.get("visible_markings")
-        visible_markings = tuple(item.strip() for item in raw_markings if isinstance(item, str) and item.strip()) if isinstance(raw_markings, list) else ()
-        raw_features = parsed.get("visible_features")
-        visible_features = tuple(
-            item.strip()[:180] for item in raw_features
-            if isinstance(item, str) and item.strip()
-        )[:8] if isinstance(raw_features, list) else ()
-        visual_name = str(parsed.get("visual_name") or parsed.get("label") or "").strip()[:160] or None
-        visual_name_ar = str(parsed.get("visual_name_ar") or "").strip()[:160] or None
-        component_category = str(parsed.get("component_category") or "").strip()[:120] or None
-        likely_function = str(parsed.get("likely_function") or "").strip()[:500] or None
-        visual_description = str(parsed.get("visual_description") or "").strip()[:900] or None
-        is_component = parsed.get("is_component") if isinstance(parsed.get("is_component"), bool) else None
-        part_number = parsed.get("part_number")
-        allowed = {c.part_number.upper() for c in candidates}
-        raw_candidates = parsed.get("candidate_part_numbers")
-        candidate_part_numbers = tuple(
-            dict.fromkeys(
-                str(item).strip().upper()
-                for item in raw_candidates
-                if isinstance(item, str) and str(item).strip().upper() in allowed
-            )
-        )[:3] if isinstance(raw_candidates, list) else ()
-        if part_number is None or not str(part_number).strip():
-            return VisionResult(
-                part_number=None,
-                confidence=_safe_confidence(parsed.get("confidence")),
-                provider=provider,
-                error="no_match",
-                observed_part_number=observed_part_number,
-                manufacturer=manufacturer,
-                visible_markings=visible_markings,
-                candidate_part_numbers=candidate_part_numbers,
-                visual_name=visual_name,
-                visual_name_ar=visual_name_ar,
-                component_category=component_category,
-                likely_function=likely_function,
-                visual_description=visual_description,
-                visible_features=visible_features,
-                is_component=is_component,
-            )
-        if str(part_number).strip().upper() not in allowed:
-            logger.warning("Vision provider selected a part outside the allowed candidate set")
-            return VisionResult(
-                part_number=None, confidence=0.0, provider=provider,
-                error="part_number_not_in_candidates",
-                observed_part_number=observed_part_number,
-                manufacturer=manufacturer,
-                visible_markings=visible_markings,
-                candidate_part_numbers=candidate_part_numbers,
-                visual_name=visual_name,
-                visual_name_ar=visual_name_ar,
-                component_category=component_category,
-                likely_function=likely_function,
-                visual_description=visual_description,
-                visible_features=visible_features,
-                is_component=is_component,
-            )
-
-        label = parsed.get("label")
-        return VisionResult(
-            part_number=str(part_number).strip().upper(),
-            confidence=_safe_confidence(parsed.get("confidence")),
-            bounding_box=clamp_box(parsed.get("bounding_box")),
-            label=label.strip() if isinstance(label, str) and label.strip() else None,
-            provider=provider,
-            observed_part_number=observed_part_number,
-            manufacturer=manufacturer,
-            visible_markings=visible_markings,
-            candidate_part_numbers=candidate_part_numbers,
-            visual_name=visual_name,
-            visual_name_ar=visual_name_ar,
-            component_category=component_category,
-            likely_function=likely_function,
-            visual_description=visual_description,
-            visible_features=visible_features,
-            is_component=is_component,
-        )
+        return build_vision_result_from_parsed(parsed, candidates, provider)
 
 
 def _extract_model_json(data: Any) -> tuple[dict[str, Any] | None, str]:
@@ -273,13 +195,6 @@ def _choice_message_keys(data: Any) -> list[str]:
         return sorted(str(key) for key in message.keys())[:12]
     except (KeyError, IndexError, TypeError, AttributeError):
         return []
-
-
-def _safe_confidence(value: object) -> float:
-    try:
-        return max(0.0, min(1.0, float(value or 0.0)))
-    except (TypeError, ValueError):
-        return 0.0
 
 
 def _strip_code_fences(content: str) -> str:
