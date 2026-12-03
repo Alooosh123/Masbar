@@ -15,7 +15,8 @@
 
 - تحليل الصور فقط: VISION_PROVIDER=gemini، مع إبقاء CHAT_PROVIDER على مزوّده الحالي.
 - المحادثة فقط: CHAT_PROVIDER=gemini، مع إبقاء VISION_PROVIDER على مزوّده الحالي.
-- كلاهما: VISION_PROVIDER=gemini و CHAT_PROVIDER=gemini.
+- التحويل الصوتي على الخادم: مع الإعداد الافتراضي `ASR_PROVIDER=auto` يتفعّل Gemini تلقائيًا عبر `GEMINI_ASR_MODEL=gemini-3.8-flash` عند توفر `GEMINI_API_KEY` (وغياب `OPENAI_API_KEY`)، أو اضبط `ASR_PROVIDER=gemini` صراحةً.
+- جميعها: VISION_PROVIDER=gemini و CHAT_PROVIDER=gemini و ASR_PROVIDER=gemini.
 
 يبقى OpenRouter وCohere مدعومين. لا يستبدل هذا التعديل قاعدة المعرفة أو استرجاع RAG؛ يستمر الخادم في جلب المقتطفات من الوثائق، وتمريرها إلى المحادثة وفق تعليمات عدم الثقة وعدم اختراع المصادر. كما تبقى بوابات التأكيد والسلامة والتحقق من المرشحين قائمة كما هي.
 

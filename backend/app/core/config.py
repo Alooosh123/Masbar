@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     sqlite_backup_dir: Path | None = None
     sqlite_backup_retention_days: int = Field(default=14, ge=1, le=365)
 
-    # Vision provider: mock | openai | cohere | openrouter
+    # Vision provider: mock | openai | cohere | openrouter | gemini
     vision_provider: str = "mock"
     vision_model: str | None = None
     vision_timeout_seconds: float = 30.0
@@ -72,10 +72,20 @@ class Settings(BaseSettings):
     # Keep Cohere image-description model separate from VISION_MODEL, which may be an OpenRouter model slug.
     cohere_vision_model: str = "command-a-plus-05-2026"
 
-    # General conversation (separate from the safety-critical vision adapter)
+    # General conversation: off | openrouter | cohere | gemini
     chat_provider: str = "openrouter"
     chat_model: str = "qwen/qwen3.8-27b"
     chat_timeout_seconds: float = 45.0
+
+    # Server-side Arabic speech-to-text (ASR): auto | off | openai | gemini | openrouter
+    asr_provider: str = "auto"
+    asr_model: str | None = None
+    asr_language: str = "ar"
+    asr_timeout_seconds: float = 30.0
+    asr_max_audio_bytes: int = 10 * 1024 * 1024
+    openai_asr_model: str = "gpt-4o-mini-transcribe"
+    gemini_asr_model: str = "gemini-3.8-flash"
+    openrouter_asr_model: str = "google/gemini-2.5-flash"
 
     # Arabic text-to-speech (neural voices only)
     tts_provider: str = "edge"

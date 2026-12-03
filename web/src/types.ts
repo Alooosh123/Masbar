@@ -225,7 +225,17 @@ export interface HealthResponse {
   demo_mode: boolean;
   chat_provider?: string;
   chat_ready?: boolean;
+  asr_provider?: string;
+  asr_ready?: boolean;
+  tts_provider?: string;
+  tts_ready?: boolean;
   auth_required?: boolean;
+}
+
+export interface VoiceTranscribeResponse {
+  transcript: string;
+  language: string;
+  provider: string;
 }
 
 export interface AuditEntry {

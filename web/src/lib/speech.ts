@@ -33,6 +33,31 @@ export function recognitionSupported(): boolean {
   return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 
+export function mediaRecordingSupported(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  return Boolean(
+    typeof MediaRecorder !== "undefined" &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === "function"
+  );
+}
+
+export function pickSupportedAudioMimeType(): { mimeType?: string; extension: string } {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return { extension: "webm" };
+  }
+  const candidates: Array<{ mimeType: string; extension: string }> = [
+    { mimeType: "audio/webm;codecs=opus", extension: "webm" },
+    { mimeType: "audio/webm", extension: "webm" },
+    { mimeType: "audio/ogg;codecs=opus", extension: "ogg" },
+    { mimeType: "audio/mp4", extension: "mp4" },
+  ];
+  for (const item of candidates) {
+    if (MediaRecorder.isTypeSupported(item.mimeType)) return item;
+  }
+  return { extension: "webm" };
+}
+
 export function createArabicRecognizer(): AnyRecognition | null {
   if (typeof window === "undefined") return null;
   const w = window as any;

@@ -194,7 +194,7 @@ def main() -> int:
                 runs=args.runs,
                 json_body={
                     "message": "اشرح باختصار وظيفة مساعد الصيانة الصناعي دون إعطاء تعليمات صيانة.",
-                    "mode": "chat",
+                    "mode": "auto",
                 },
                 timeout=120.0,
             ))

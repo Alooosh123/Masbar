@@ -10,6 +10,7 @@ import type {
   AuthUser,
   ConversationSummary,
   ConversationDetail,
+  VoiceTranscribeResponse,
 } from "../types";
 
 function inferApiUrl(): string {
@@ -63,10 +64,16 @@ async function request<T>(
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = payload?.detail;
+      const fallbackMessage =
+        response.status === 504
+          ? "انتهت مهلة انتظار مزوّد تحليل الصور على الخادم. التقط صورة أصغر أو أعد المحاولة بعد قليل."
+          : response.status === 502 || response.status === 503
+            ? "الخدمة غير متاحة مؤقتًا على الخادم. أعد المحاولة بعد لحظات."
+            : "حدث خطأ غير متوقع في الخادم.";
       const message =
         typeof detail === "string"
           ? detail
-          : detail?.message_ar || "حدث خطأ غير متوقع في الخادم.";
+          : detail?.message_ar || fallbackMessage;
       throw new ApiError(message, response.status, detail?.code);
     }
     return payload as T;
@@ -159,6 +166,53 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }, 100_000),
+
+  transcribeVoice: async (
+    audioBlob: Blob,
+    filename = "recording.webm",
+    language = "ar"
+  ): Promise<VoiceTranscribeResponse> => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
+    const form = new FormData();
+    form.append("file", audioBlob, filename);
+    form.append("language", language);
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/voice/transcribe`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        const detail = payload?.detail;
+        const message =
+          typeof detail === "string"
+            ? detail
+            : detail?.message_ar || "تعذر تحويل التسجيل الصوتي إلى نص.";
+        throw new ApiError(message, response.status, detail?.code);
+      }
+      return payload as VoiceTranscribeResponse;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new ApiError(
+          "انتهت مهلة تحويل الصوت على الخادم. حاول بتسجيل أقصر.",
+          408,
+          "request_timeout"
+        );
+      }
+      throw new ApiError(
+        "تعذر إرسال التسجيل الصوتي إلى الخادم.",
+        0,
+        "network_error"
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  },
 
   equipment: () => request<EquipmentSummary[]>("/api/v1/equipment"),
 
