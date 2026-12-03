@@ -1,5 +1,5 @@
 {
-  "started_at": "2026-11-21T19:49:39.749086+00:00",
+  "started_at": "2026-12-03T10:57:01.409959+00:00",
   "app_url": "http://127.0.0.1:5173/",
   "backend": "http://127.0.0.1:8010",
   "test_image": "docs\\test-assets\\part-312-5620.jpg",
@@ -10,21 +10,37 @@
       "detail": {
         "status": "online",
         "app_version": "0.1.0",
-        "components": 9,
-        "equipment": 3,
-        "vision_provider": "cohere",
+        "components": 6,
+        "equipment": 2,
+        "vision_provider": "mock",
+        "vision_ready": false,
         "demo_mode": true,
-        "chat_provider": "cohere",
-        "chat_ready": true,
+        "chat_provider": "disabled",
+        "chat_ready": false,
+        "asr_provider": "disabled",
+        "asr_ready": false,
         "tts_provider": "edge",
         "tts_ready": true,
-        "manufacturers": 31
+        "manufacturers": 31,
+        "manual_documents": 2,
+        "manual_chunks": 2197,
+        "auth_required": false
       }
     },
     {
-      "name": "chat provider ready",
+      "name": "current catalog contains six components across two families",
       "ok": true,
-      "detail": "cohere"
+      "detail": {
+        "components": 6,
+        "equipment": 2
+      }
+    },
+    {
+      "name": "chat provider configured",
+      "ok": false,
+      "detail": "disabled",
+      "skipped": true,
+      "skip_reason": "disabled"
     },
     {
       "name": "vite app reachable",
@@ -32,7 +48,7 @@
       "detail": 200
     },
     {
-      "name": "Arabic TTS provider ready",
+      "name": "Arabic TTS provider configured",
       "ok": true,
       "detail": "edge"
     },
@@ -42,7 +58,7 @@
       "detail": 31
     },
     {
-      "name": "manufacturers endpoint returns real brands",
+      "name": "manufacturers endpoint returns current catalog brands",
       "ok": true,
       "detail": [
         "كاتربيلر",
@@ -60,7 +76,7 @@
       ]
     },
     {
-      "name": "server serves cached Arabic MP3",
+      "name": "server serves Arabic MP3",
       "ok": true,
       "detail": {
         "status": 200,
@@ -74,13 +90,13 @@
       "detail": {
         "status": 200,
         "voice": "ar-SA-ZariyahNeural",
-        "bytes": 22752
+        "bytes": 23040
       }
     },
     {
       "name": "welcome message rendered",
       "ok": true,
-      "detail": "مرحبًا! أنا مسبار، مساعد المصنع. أستطيع فتح الكاميرا ووصف الصور، والاستماع لصوتك"
+      "detail": "مرحبًا! أنا مسبار. أساعدك في تحديد المعدات المدعومة من الصورة، ثم أبحث عن معلوما"
     },
     {
       "name": "RTL layout",
@@ -90,10 +106,10 @@
     {
       "name": "header shows chat ready",
       "ok": true,
-      "detail": "محادثة ذكية + قاعدة معرفة"
+      "detail": "أوامر محلية آمنة"
     },
     {
-      "name": "UI plays cached Arabic MP3",
+      "name": "UI plays Arabic MP3",
       "ok": true,
       "detail": {
         "plays": 1,
@@ -103,7 +119,7 @@
     {
       "name": "chat lists manufacturers from OEM registry",
       "ok": true,
-      "detail": "سجل مصادر OEM الرسمي يحتوي 31 شركة من مصنّعي المعدات الثقيلة:\n\n• كاتربيلر (Caterpillar) — الولايات المتحدة — 8 عائلات موديلات\n\n• كوماتسو (Komatsu) — اليابان — 7"
+      "detail": "سجل مصادر OEM الرسمي يحتوي 31 شركة من مصنّعي المعدات الثقيلة:\n\n• كاتربيلر (Caterpillar) — الولايات المتحدة — 7 عائلات موديلات\n\n• كوماتسو (Komatsu) — اليابان — 7"
     },
     {
       "name": "camera receives frames",
@@ -120,89 +136,84 @@
       }
     },
     {
-      "name": "image captured and described",
+      "name": "capture stages image before sending",
       "ok": true,
-      "detail": "جهاز إلكتروني رمادي اللون، ذو شكل غير منتظم مع حواف مستديرة، موضوع على سطح داكن. يحتوي الجهاز على لوحة بيضاء في المنتصف،"
+      "detail": {
+        "preview": true,
+        "confirmed": "راجع الصورة واضغط تأكيد الصورة قبل الإرسال.",
+        "sendDisabled": true
+      }
     },
     {
-      "name": "description mentions visible content",
+      "name": "image requires explicit technician confirmation",
       "ok": true,
-      "detail": "جهاز إلكتروني رمادي اللون، ذو شكل غير منتظم مع حواف مستديرة، موضوع على سطح داكن. يحتوي الجهاز على لوحة بيضاء في المنتصف،"
+      "detail": "confirmation shown before upload"
     },
     {
-      "name": "description is labelled non-authoritative",
-      "ok": true,
-      "detail": "note present"
-    },
-    {
-      "name": "session started from chat",
-      "ok": true,
-      "detail": "C15 ACERT"
-    },
-    {
-      "name": "component catalog rendered",
-      "ok": true,
-      "detail": [
-        "312-5620 | صمام التحكم في مشغل حقن الوقود | Fuel Injection Actuator Control Valve",
-        "DEMO-C15-FFB-01 | قاعدة فلتر الوقود | Fuel Filter Base Assembly",
-        "DEMO-C15-OPS-01 | حساس ضغط زيت المحرك | Engine Oil Pressure Sensor"
-      ]
-    },
-    {
-      "name": "camera image identified deterministically",
+      "name": "image selected an existing supported C15 catalog part",
       "ok": true,
       "detail": {
         "part": "312-5620",
         "name": "صمام التحكم في مشغل حقن الوقود",
-        "confidence": "100%",
-        "source": "تحليل VLM",
-        "state": "بوابة السلامة",
-        "checklist": [
-          "فصلت مفتاح البطارية الرئيسي",
-          "انتظرت 10 دقائق وتأكدت من تفريغ ضغط الوقود",
-          "ركبت قفل وبطاقة السلامة (LOTO)"
-        ],
-        "warnings": [
-          "افصل مفتاح البطاريات الرئيسي وضع بطاقة تحذير الصيانة قبل البدء.",
-          "انتظر 10 دقائق على الأقل بعد إيقاف المحرك لتفريغ ضغط الوقود العالي وتجنب الحروق.",
-          "ارتدِ واقي وجه وقفازات مقاومة للوقود عند فتح خط الوقود."
-        ]
+        "confidence": "93%",
+        "status": "312-5620\nصمام التحكم في مشغل حقن الوقود\n\nFuel Injection Actuator Control Valve\n\n93%\nثقة\nرؤية تجريبية\nبيانات تجريبية",
+        "source": "رؤية تجريبية",
+        "text": "تم تحديد صمام التحكم في مشغل حقن الوقود برقم 312-5620 بثقة 93%. تم التعرف على القطعة ضمن بيانات التجربة، لكن مصدر الصيانة والسلامة غير معتمد لهذا الطراز؛ لن تُعرض خطوات أو عزوم حتى تتم مراجعة الدليل.\n\nأدلة التحديد:\n\nمطابقة قاعدة المعرفة: صمام التحكم في مشغل حقن الوقود (312-5620) — حالة الهوية: PRELIMINARY.\n\nالمطابقة المرئية اقتراح يحتاج تأكيدك؛ ولا تثبت وحدها توافق القطعة مع معدة أو محرك.\n\nراجع بطاقة المكوّن وأكد الهوية، ثم أخبرني: ما الذي تريد معرفته عنه؟"
       }
     },
     {
-      "name": "vision confidence is full",
+      "name": "candidate is visibly marked unverified/sample",
       "ok": true,
-      "detail": "100%"
+      "detail": "312-5620\nصمام التحكم في مشغل حقن الوقود\n\nFuel Injection Actuator Control Valve\n\n93%\nثقة\nرؤية تجريبية\nبيانات تجريبية"
     },
     {
-      "name": "LOTO gate blocks steps",
-      "ok": true,
-      "detail": "بوابة السلامة"
-    },
-    {
-      "name": "LOTO confirmation unlocks procedure",
+      "name": "unverified safety warning appears immediately after identity confirmation",
       "ok": true,
       "detail": {
-        "progress": "الخطوة 1 من 4\nافصل الفيش",
-        "instruction": "افصل الفيش الكهربائي الرباعي من أعلى الصمام بالضغط على لسان التثبيت المعدني وسحبه للأعلى.",
-        "state": "جاهز",
-        "torque": false
+        "heading": "إيقاف آمن — معلومات السلامة غير معتمدة",
+        "warnings": [
+          "لا توجد معلومات عزل وسلامة معتمدة ومطابقة لهذا الطراز. لا تبدأ الفك أو التشغيل أو الصيانة اعتمادًا على بيانات العرض."
+        ],
+        "checklistRows": 0,
+        "lotoButton": false,
+        "stepCard": false
       }
     },
     {
-      "name": "session ready for steps",
+      "name": "no fabricated LOTO checklist or confirmation button",
       "ok": true,
-      "detail": "جاهز"
+      "detail": {
+        "heading": "إيقاف آمن — معلومات السلامة غير معتمدة",
+        "warnings": [
+          "لا توجد معلومات عزل وسلامة معتمدة ومطابقة لهذا الطراز. لا تبدأ الفك أو التشغيل أو الصيانة اعتمادًا على بيانات العرض."
+        ],
+        "checklistRows": 0,
+        "lotoButton": false,
+        "stepCard": false
+      }
     },
     {
-      "name": "next step advances",
+      "name": "no maintenance step is displayed for sample data",
       "ok": true,
-      "detail": "الخطوة 2 من 4\nلف عكس عقارب الساعة"
+      "detail": {
+        "heading": "إيقاف آمن — معلومات السلامة غير معتمدة",
+        "warnings": [
+          "لا توجد معلومات عزل وسلامة معتمدة ومطابقة لهذا الطراز. لا تبدأ الفك أو التشغيل أو الصيانة اعتمادًا على بيانات العرض."
+        ],
+        "checklistRows": 0,
+        "lotoButton": false,
+        "stepCard": false
+      }
     },
     {
-      "name": "torque answered from knowledge base",
+      "name": "sample torque request abstains",
       "ok": true,
-      "detail": "الخطوة الحالية لا تتطلب عزم شد. عزم الربط مذكور في الخطوة 4: 45 نيوتن·م (33.2 رطل·قدم) حسب SENR9834-08 صفحة 142."
+      "detail": "السؤال مرتبط بالمكوّن 312-5620.\n\nنتيجة الأدلة للقطعة 312-5620 — نطاق السؤال: المواصفات أو التشخيص أو الإجراءات.\n\n• Physical specifications — NOT FOUND — غير موجود في المصادر المتاحة؛ نوع المصدر: provided sources؛ عنوان ا"
+    },
+    {
+      "name": "sample torque request does not expose a procedure step",
+      "ok": true,
+      "detail": false
     },
     {
       "name": "microphone permission granted",
@@ -221,7 +232,7 @@
           "channelCount": 1,
           "deviceId": "default",
           "echoCancellation": true,
-          "groupId": "846e74cf157d63d8d7331aae0de3f8013c762cf326cf212d5974eabb2b67ce64",
+          "groupId": "f234c13b7b529dacc2275257239278e394a19ffd2269a9d05d9972280cd92883",
           "latency": 0.01,
           "noiseSuppression": true,
           "sampleRate": 48000,
@@ -250,7 +261,7 @@
       "ok": true,
       "detail": {
         "placeholder": "أستمع الآن… تكلّم بالعربية",
-        "meta": "أستمع الآن… سأرسل النص تلقائيًا بعد انتهاء كلامك.",
+        "meta": "أستمع الآن… بعد الإيقاف راجع النص ثم اضغط إرسال.",
         "error": "",
         "button": "chat-tool-btn mic is-listening"
       }
@@ -260,8 +271,8 @@
       "ok": true,
       "detail": {
         "listening": false,
-        "error": "",
-        "placeholder": "اكتب رسالتك… أو قل: افتح الكاميرا"
+        "error": "لم يتم التقاط كلام واضح. اضغط الميكروفون وحاول مرة أخرى أو استخدم الكتابة.",
+        "placeholder": "اكتب سؤالك هنا..."
       }
     },
     {
@@ -279,15 +290,26 @@
     "health": {
       "status": "online",
       "app_version": "0.1.0",
-      "components": 9,
-      "equipment": 3,
-      "vision_provider": "cohere",
+      "components": 6,
+      "equipment": 2,
+      "vision_provider": "mock",
+      "vision_ready": false,
       "demo_mode": true,
-      "chat_provider": "cohere",
-      "chat_ready": true,
+      "chat_provider": "disabled",
+      "chat_ready": false,
+      "asr_provider": "disabled",
+      "asr_ready": false,
       "tts_provider": "edge",
       "tts_ready": true,
-      "manufacturers": 31
+      "manufacturers": 31,
+      "manual_documents": 2,
+      "manual_chunks": 2197,
+      "auth_required": false
+    },
+    "vision_configuration": {
+      "provider": "mock",
+      "key_configured": false,
+      "note": "vision_ready reports key presence only; this E2E image flow still requires an actual successful response."
     },
     "cached_tts_response": {
       "status": 200,
@@ -298,18 +320,18 @@
     "live_tts_response": {
       "status": 200,
       "voice": "ar-SA-ZariyahNeural",
-      "bytes": 22752
+      "bytes": 23040
     },
-    "welcome": "مرحبًا! أنا مسبار، مساعد المصنع. أستطيع فتح الكاميرا ووصف الصور، والاستماع لصوتك، وبدء جلسة صيانة آمنة خطوة بخطوة.\n\nجرّب: «افتح الكاميرا»، «ما المعدات المتاحة؟»، أو «ابدأ جلسة على Caterpillar C15 ACERT».",
-    "header_status": "محادثة ذكية + قاعدة معرفة",
+    "welcome": "مرحبًا! أنا مسبار. أساعدك في تحديد المعدات المدعومة من الصورة، ثم أبحث عن معلومات الصيانة في دليل OEM المطابق. إذا كانت الصورة أو الأدلة غير كافية، سأوضح ذلك دون تخمين.\n\nابدأ بالتقاط صورة واضحة للمعدة.",
+    "header_status": "أوامر محلية آمنة",
     "tts_probe": {
       "plays": 1,
       "srcs": [
-        "blob:http://127.0.0.1:5173/e7e96cac-5d4f-4aaa-a8ba-5cf127c5d965"
+        "blob:http://127.0.0.1:5173/10636b6b-8347-46d9-9b8c-b3143a45cd88"
       ],
       "error": null
     },
-    "manufacturers_answer": "سجل مصادر OEM الرسمي يحتوي 31 شركة من مصنّعي المعدات الثقيلة:\n\n• كاتربيلر (Caterpillar) — الولايات المتحدة — 8 عائلات موديلات\n\n• كوماتسو (Komatsu) — اليابان — 7 عائلات موديلات\n\n• فولفو للمعدات الإنشائية (Volvo Construction Equipment) — السويد — 6 عائلات موديلات\n\n• هيتاشي للمعدات الإنشائية (Hitachi Construction Machinery) — اليابان — 6 عائلات موديلات\n\n• ليبهر (Liebherr) — ألمانيا / سويسرا — 6 عائلات موديلات\n\n• جون ديري (John Deere) — الولايات المتحدة — 7 عائلات موديلات\n\n• كيس للمعدات الإنشائية (Case Construction Equipment) — الولايات المتحدة — 5 عائلات موديلات\n\n• نيو هولاند للإنشاءات (New Holland Construction) — إيطاليا — 3 عائلات موديلات\n\n• ديفيلون (Develon) — كوريا الجنوبية — 5 عائلات موديلات\n\n• هيونداي للمعدات الإنشائية (Hyundai Construction Equipment) — كوريا الجنوبية — 4 عائلات موديلات\n\n• كوبيلكو (Kobelco Construction Machinery) — اليابان — 4 عائلات موديلات\n\n• جي سي بي (JCB) — المملكة المتحدة — 7 عائلات موديلات\n\n• ساني (SANY) — الصين — 4 عائلات موديلات\n\n• إكس سي إم جي (XCMG) — الصين — 4 عائلات موديلات\n\n• زومليون (Zoomlion) — الصين — 3 عائلات موديلات\n\n• ليوغونغ (LiuGong) — الصين — 3 عائلات موديلات\n\n• شانتووي (Shantui) — الصين — 3 عائلات موديلات\n\n• تادانو (Tadano) — اليابان — 3 عائلات موديلات\n\n• مانيتووك (Manitowoc) — الولايات المتحدة — 3 عائلات موديلات\n\n• تيريكس (Terex) — الولايات المتحدة — 3 عائلات موديلات\n\n• بوماغ (BOMAG) — ألمانيا — 3 عائلات موديلات\n\n• فيرتكين (Wirtgen) — ألمانيا — 3 عائلات موديلات\n\n• أمان (Ammann) — سويسرا — 2 عائلات موديلات\n\n• كوبوتا (Kubota) — اليابان — 3 عائلات موديلات\n\n• يانمار (Yanmar) — اليابان — 2 عائلات موديلات\n\n• تاكوتشي (Takeuchi) — اليابان — 3 عائلات موديلات\n\n• بوبكات (Bobcat) — الولايات المتحدة — 4 عائلات موديلات\n\n• ميكالاك (Mecalac) — فرنسا — 3 عائلات موديلات\n\n• هيدروميك (Hidromek) — تركيا — 3 عائلات موديلات\n\n• دريسستا (Dressta) — بولندا — 3 عائلات موديلات\n\n• بيل إيكويبمنت (Bell Equipment) — جنوب أفريقيا — 3 عائلات موديلات\n\nهذه روابط وموديلات كتالوج عامة من المواقع الرسمية. قيم العزم وخطوات الفك وبنود LOTO لا تُعرض إلا بعد استيراد كتيب خدمة OEM معتمد ومُتحقق منه.",
+    "manufacturers_answer": "سجل مصادر OEM الرسمي يحتوي 31 شركة من مصنّعي المعدات الثقيلة:\n\n• كاتربيلر (Caterpillar) — الولايات المتحدة — 7 عائلات موديلات\n\n• كوماتسو (Komatsu) — اليابان — 7 عائلات موديلات\n\n• فولفو للمعدات الإنشائية (Volvo Construction Equipment) — السويد — 6 عائلات موديلات\n\n• هيتاشي للمعدات الإنشائية (Hitachi Construction Machinery) — اليابان — 6 عائلات موديلات\n\n• ليبهر (Liebherr) — ألمانيا / سويسرا — 6 عائلات موديلات\n\n• جون ديري (John Deere) — الولايات المتحدة — 7 عائلات موديلات\n\n• كيس للمعدات الإنشائية (Case Construction Equipment) — الولايات المتحدة — 5 عائلات موديلات\n\n• نيو هولاند للإنشاءات (New Holland Construction) — إيطاليا — 3 عائلات موديلات\n\n• ديفيلون (Develon) — كوريا الجنوبية — 5 عائلات موديلات\n\n• هيونداي للمعدات الإنشائية (Hyundai Construction Equipment) — كوريا الجنوبية — 4 عائلات موديلات\n\n• كوبيلكو (Kobelco Construction Machinery) — اليابان — 4 عائلات موديلات\n\n• جي سي بي (JCB) — المملكة المتحدة — 7 عائلات موديلات\n\n• ساني (SANY) — الصين — 4 عائلات موديلات\n\n• إكس سي إم جي (XCMG) — الصين — 4 عائلات موديلات\n\n• زومليون (Zoomlion) — الصين — 3 عائلات موديلات\n\n• ليوغونغ (LiuGong) — الصين — 3 عائلات موديلات\n\n• شانتووي (Shantui) — الصين — 3 عائلات موديلات\n\n• تادانو (Tadano) — اليابان — 3 عائلات موديلات\n\n• مانيتووك (Manitowoc) — الولايات المتحدة — 3 عائلات موديلات\n\n• تيريكس (Terex) — الولايات المتحدة — 3 عائلات موديلات\n\n• بوماغ (BOMAG) — ألمانيا — 3 عائلات موديلات\n\n• فيرتكين (Wirtgen) — ألمانيا — 3 عائلات موديلات\n\n• أمان (Ammann) — سويسرا — 2 عائلات موديلات\n\n• كوبوتا (Kubota) — اليابان — 3 عائلات موديلات\n\n• يانمار (Yanmar) — اليابان — 2 عائلات موديلات\n\n• تاكوتشي (Takeuchi) — اليابان — 3 عائلات موديلات\n\n• بوبكات (Bobcat) — الولايات المتحدة — 4 عائلات موديلات\n\n• ميكالاك (Mecalac) — فرنسا — 3 عائلات موديلات\n\n• هيدروميك (Hidromek) — تركيا — 3 عائلات موديلات\n\n• دريسستا (Dressta) — بولندا — 3 عائلات موديلات\n\n• بيل إيكويبمنت (Bell Equipment) — جنوب أفريقيا — 3 عائلات موديلات\n\nهذه روابط وموديلات كتالوج عامة من المواقع الرسمية. قيم العزم وخطوات الفك وبنود LOTO لا تُعرض إلا بعد استيراد كتيب خدمة OEM معتمد ومُتحقق منه.",
     "camera": {
       "videoWidth": 1280,
       "videoHeight": 960,
@@ -320,42 +342,33 @@
         "source": "canvas"
       }
     },
-    "image_description": {
-      "seconds": 12.1,
-      "text": "جهاز إلكتروني رمادي اللون، ذو شكل غير منتظم مع حواف مستديرة، موضوع على سطح داكن. يحتوي الجهاز على لوحة بيضاء في المنتصف، مكتوب عليها بالأسود: \"CAT FUEL ACTUATOR 312-5620 CONTROL VALVE / 24V\". يوجد في أعلى الجهاز دائرة كبيرة فارغة، وثلاثة دوائر أصغر على جانبي اللوحة البيضاء. كما يوجد في أعلى الجهاز، إلى اليمين، مستطيل أصفر صغير. الجهاز يبدو كجزء من آلية أكبر، ربما لمركبة أو آلة صناعية.\n\nملاحظة: هذا وصف عام للصورة وليس تحديدًا معتمدًا. استخدم «حدد القطعة» للتحقق من قاعدة المعرفة."
+    "image_preview": {
+      "preview": true,
+      "confirmed": "راجع الصورة واضغط تأكيد الصورة قبل الإرسال.",
+      "sendDisabled": true
     },
-    "session_chip": "C15 ACERT",
-    "components": [
-      "312-5620 | صمام التحكم في مشغل حقن الوقود | Fuel Injection Actuator Control Valve",
-      "DEMO-C15-FFB-01 | قاعدة فلتر الوقود | Fuel Filter Base Assembly",
-      "DEMO-C15-OPS-01 | حساس ضغط زيت المحرك | Engine Oil Pressure Sensor"
-    ],
     "vision_identification": {
-      "seconds": 7.7,
+      "seconds": 0.7,
       "part": "312-5620",
       "name": "صمام التحكم في مشغل حقن الوقود",
-      "confidence": "100%",
-      "source": "تحليل VLM",
-      "state": "بوابة السلامة",
-      "checklist": [
-        "فصلت مفتاح البطارية الرئيسي",
-        "انتظرت 10 دقائق وتأكدت من تفريغ ضغط الوقود",
-        "ركبت قفل وبطاقة السلامة (LOTO)"
-      ],
+      "confidence": "93%",
+      "status": "312-5620\nصمام التحكم في مشغل حقن الوقود\n\nFuel Injection Actuator Control Valve\n\n93%\nثقة\nرؤية تجريبية\nبيانات تجريبية",
+      "source": "رؤية تجريبية",
+      "text": "تم تحديد صمام التحكم في مشغل حقن الوقود برقم 312-5620 بثقة 93%. تم التعرف على القطعة ضمن بيانات التجربة، لكن مصدر الصيانة والسلامة غير معتمد لهذا الطراز؛ لن تُعرض خطوات أو عزوم حتى تتم مراجعة الدليل.\n\nأدلة التحديد:\n\nمطابقة قاعدة المعرفة: صمام التحكم في مشغل حقن الوقود (312-5620) — حالة الهوية: PRELIMINARY.\n\nالمطابقة المرئية اقتراح يحتاج تأكيدك؛ ولا تثبت وحدها توافق القطعة مع معدة أو محرك.\n\nراجع بطاقة المكوّن وأكد الهوية، ثم أخبرني: ما الذي تريد معرفته عنه؟"
+    },
+    "unverified_safety_stop": {
+      "heading": "إيقاف آمن — معلومات السلامة غير معتمدة",
       "warnings": [
-        "افصل مفتاح البطاريات الرئيسي وضع بطاقة تحذير الصيانة قبل البدء.",
-        "انتظر 10 دقائق على الأقل بعد إيقاف المحرك لتفريغ ضغط الوقود العالي وتجنب الحروق.",
-        "ارتدِ واقي وجه وقفازات مقاومة للوقود عند فتح خط الوقود."
-      ]
+        "لا توجد معلومات عزل وسلامة معتمدة ومطابقة لهذا الطراز. لا تبدأ الفك أو التشغيل أو الصيانة اعتمادًا على بيانات العرض."
+      ],
+      "checklistRows": 0,
+      "lotoButton": false,
+      "stepCard": false
     },
-    "first_step": {
-      "progress": "الخطوة 1 من 4\nافصل الفيش",
-      "instruction": "افصل الفيش الكهربائي الرباعي من أعلى الصمام بالضغط على لسان التثبيت المعدني وسحبه للأعلى.",
-      "state": "جاهز",
-      "torque": false
+    "torque_abstention": {
+      "text": "السؤال مرتبط بالمكوّن 312-5620.\n\nنتيجة الأدلة للقطعة 312-5620 — نطاق السؤال: المواصفات أو التشخيص أو الإجراءات.\n\n• Physical specifications — NOT FOUND — غير موجود في المصادر المتاحة؛ نوع المصدر: provided sources؛ عنوان المصدر غير متاح؛ لا يوجد رابط أو مرجع مستقل مسجل\n\n• Diagnostics / resistance values — NOT FOUND — غير موجود في المصادر المتاحة؛ نوع المصدر: provided sources؛ عنوان المصدر غير متاح؛ لا يوجد رابط أو مرجع مستقل مسجل\n\n• Repair, removal, installation, maintenance procedures — NOT FOUND — غير موجود في المصادر المتاحة؛ نوع المصدر: provided sources؛ عنوان المصدر غير متاح؛ لا يوجد رابط أو مرجع مستقل مسجل\n\n• Torque values — NOT FOUND — غير موجود في المصادر المتاحة؛ نوع المصدر: provided sources؛ عنوان المصدر غير متاح؛ لا يوجد رابط أو مرجع مستقل مسجل\n\nلا تُرقَّ أي معلومة إلى VERIFIED دون دليل OEM مطابق ومراجعة موثقة.\n\nلم يُعثر على إجراء أو مواصفة موثقة لهذا الرقم في سجل الأدلة. لا تبدأ الصيانة اعتمادًا على الادعاءات الأولية أو غير المتحققة.",
+      "step_card_visible": false
     },
-    "second_step": "الخطوة 2 من 4\nلف عكس عقارب الساعة",
-    "torque_answer": "الخطوة الحالية لا تتطلب عزم شد. عزم الربط مذكور في الخطوة 4: 45 نيوتن·م (33.2 رطل·قدم) حسب SENR9834-08 صفحة 142.",
     "microphone": {
       "recognition_supported": true,
       "permission": "granted",
@@ -368,7 +381,7 @@
           "channelCount": 1,
           "deviceId": "default",
           "echoCancellation": true,
-          "groupId": "846e74cf157d63d8d7331aae0de3f8013c762cf326cf212d5974eabb2b67ce64",
+          "groupId": "f234c13b7b529dacc2275257239278e394a19ffd2269a9d05d9972280cd92883",
           "latency": 0.01,
           "noiseSuppression": true,
           "sampleRate": 48000,
@@ -390,16 +403,16 @@
     "microphone_ui": {
       "listening": true,
       "placeholder": "أستمع الآن… تكلّم بالعربية",
-      "meta": "أستمع الآن… سأرسل النص تلقائيًا بعد انتهاء كلامك.",
+      "meta": "أستمع الآن… بعد الإيقاف راجع النص ثم اضغط إرسال.",
       "error": "",
       "button": "chat-tool-btn mic is-listening"
     },
     "microphone_result": {
       "listening": false,
-      "error": "",
-      "placeholder": "اكتب رسالتك… أو قل: افتح الكاميرا",
+      "error": "لم يتم التقاط كلام واضح. اضغط الميكروفون وحاول مرة أخرى أو استخدم الكتابة.",
+      "placeholder": "اكتب سؤالك هنا...",
       "transcript_sent": false,
-      "note": "الجهاز الوهمي صامت؛ توقف الاستماع دون نص متوقع. تم التحقق من الإذن والبث وواجهة الاستماع."
+      "note": "الجهاز الوهمي صامت؛ تم إيقاف الاستماع المستمر والتحقق من عودة الميكروفون لحالة الخمول بأمان."
     },
     "javascript_exceptions": 0
   },
@@ -408,27 +421,25 @@
     "docs\\screenshots\\chat-tts.png",
     "docs\\screenshots\\chat-manufacturers.png",
     "docs\\screenshots\\chat-camera-live.png",
-    "docs\\screenshots\\chat-image-description.png",
-    "docs\\screenshots\\chat-session-components.png",
-    "docs\\screenshots\\chat-loto.png",
-    "docs\\screenshots\\chat-step-1.png",
-    "docs\\screenshots\\chat-step-2.png",
-    "docs\\screenshots\\chat-torque.png",
+    "docs\\screenshots\\chat-identification-candidate.png",
+    "docs\\screenshots\\chat-unverified-safety-stop.png",
+    "docs\\screenshots\\chat-torque-abstention.png",
     "docs\\screenshots\\chat-mic-test.png",
     "docs\\screenshots\\chat-mic-result.png"
   ],
   "limitations": [
     "الكاميرا في هذا الاختبار بث canvas مُحقَن وليس كاميرا فيزيائية.",
+    "صورة التعرف ملف اختبار اصطناعي وليست صورة قطعة ملتقطة ميدانيًا.",
     "الميكروفون جهاز وهمي صامت؛ لم يُختبر التعرف الصوتي العربي بكلام حقيقي.",
     "الصوت في Chrome headless لا يُسمَع عبر مكبر الصوت؛ تم التحقق من تنزيل MP3 عربي ومن بدء تشغيله في المتصفح.",
     "الصوت العصبي يعتمد على خدمة Edge عبر الإنترنت؛ عند انقطاع الشبكة يعيد الخادم 503 ولا يوجد صوت محلي مضمّن."
   ],
-  "finished_at": "2026-11-21T19:50:20.917749+00:00",
+  "finished_at": "2026-12-03T10:57:16.540552+00:00",
   "status": "passed",
   "summary": {
-    "checks": 34,
-    "passed": 34,
+    "checks": 32,
+    "passed": 31,
     "failed": 0,
-    "skipped": 0
+    "skipped": 1
   }
 }
