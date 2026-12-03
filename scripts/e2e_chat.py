@@ -182,6 +182,8 @@ def launch_chrome(port: int, profile: Path, headed: bool = False) -> subprocess.
     args = [str(CHROME)]
     if not headed:
         args.extend(["--headless=new", "--disable-gpu", "--hide-scrollbars"])
+    else:
+        args.extend(["--window-position=80,40", "--new-window"])
     args.extend([
         "--no-first-run",
         "--no-default-browser-check",
@@ -195,7 +197,17 @@ def launch_chrome(port: int, profile: Path, headed: bool = False) -> subprocess.
         "--lang=ar",
         "about:blank",
     ])
-    return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    popen_kwargs: dict[str, object] = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if headed and os.name == "nt":
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 1  # SW_SHOWNORMAL
+        popen_kwargs["startupinfo"] = startupinfo
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    return subprocess.Popen(args, **popen_kwargs)
 
 
 def wait_cdp(port: int, timeout: float = 30.0) -> list[dict]:
@@ -575,6 +587,11 @@ def main() -> int:
             {"source": tts_probe_script()},
         )
         cdp.call("Page.navigate", {"url": target_url})
+        if args.headed:
+            try:
+                cdp.call("Page.bringToFront")
+            except Exception:
+                pass
 
         cdp.wait_js(
             "(() => { const t = document.querySelector('.chat-brand-copy strong')?.textContent || '';"
