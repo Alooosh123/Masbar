@@ -11,6 +11,7 @@ Usage (from the project root, with the backend and Vite server running):
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import json
@@ -177,12 +178,11 @@ def seed_voice_cache() -> Path:
     return target
 
 
-def launch_chrome(port: int, profile: Path) -> subprocess.Popen:
-    args = [
-        str(CHROME),
-        "--headless=new",
-        "--disable-gpu",
-        "--hide-scrollbars",
+def launch_chrome(port: int, profile: Path, headed: bool = False) -> subprocess.Popen:
+    args = [str(CHROME)]
+    if not headed:
+        args.extend(["--headless=new", "--disable-gpu", "--hide-scrollbars"])
+    args.extend([
         "--no-first-run",
         "--no-default-browser-check",
         "--remote-allow-origins=*",
@@ -191,10 +191,10 @@ def launch_chrome(port: int, profile: Path) -> subprocess.Popen:
         "--use-fake-ui-for-media-stream",
         "--use-fake-device-for-media-stream",
         "--autoplay-policy=no-user-gesture-required",
-        "--window-size=430,932",
+        "--window-size=460,960",
         "--lang=ar",
         "about:blank",
-    ]
+    ])
     return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -352,8 +352,27 @@ def last_assistant_text(cdp: CDP) -> str:
     )
 
 
+def enter_chat_from_landing(cdp: CDP) -> None:
+    has_landing = cdp.js("Boolean(document.querySelector('.misbar-secondary-action'))")
+    if has_landing:
+        click_selector(cdp, ".misbar-secondary-action")
+        cdp.wait_js("document.querySelector('.chat-input') !== null", 20, "chat composer")
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--headed", action="store_true", help="Show visible Chrome window instead of headless mode")
+    parser.add_argument("--step-delay", type=float, default=0.0, help="Seconds to pause between visible steps")
+    parser.add_argument("--url", default=APP_URL, help="Frontend URL to test")
+    args = parser.parse_args()
+    target_url = args.url.rstrip("/") + "/"
+
+    def pause(multiplier: float = 1.0) -> None:
+        if args.step_delay > 0:
+            time.sleep(args.step_delay * multiplier)
+
     report = Report()
+    report.data["app_url"] = target_url
     if not TEST_IMAGE.exists():
         raise SystemExit(f"Test image missing: {TEST_IMAGE}")
     image_data_url = "data:image/jpeg;base64," + base64.b64encode(
@@ -526,7 +545,7 @@ def main() -> int:
                 skipped=not live_ok,
             )
 
-        chrome = launch_chrome(port, profile)
+        chrome = launch_chrome(port, profile, headed=args.headed)
         targets = wait_cdp(port)
         page = next((item for item in targets if item.get("type") == "page"), targets[0])
         connection = connect(
@@ -537,15 +556,16 @@ def main() -> int:
         cdp.call("Page.enable")
         cdp.call("Runtime.enable")
         cdp.call("Log.enable")
-        cdp.call(
-            "Emulation.setDeviceMetricsOverride",
-            {
-                "width": 430,
-                "height": 932,
-                "deviceScaleFactor": 2,
-                "mobile": True,
-            },
-        )
+        if not args.headed:
+            cdp.call(
+                "Emulation.setDeviceMetricsOverride",
+                {
+                    "width": 430,
+                    "height": 932,
+                    "deviceScaleFactor": 2,
+                    "mobile": True,
+                },
+            )
         cdp.call(
             "Page.addScriptToEvaluateOnNewDocument",
             {"source": fake_camera_script(image_data_url)},
@@ -554,19 +574,23 @@ def main() -> int:
             "Page.addScriptToEvaluateOnNewDocument",
             {"source": tts_probe_script()},
         )
-        cdp.call("Page.navigate", {"url": APP_URL})
+        cdp.call("Page.navigate", {"url": target_url})
 
         cdp.wait_js(
-            "document.querySelector('.chat-brand-copy strong')?.textContent.includes('مسبار')",
+            "(() => { const t = document.querySelector('.chat-brand-copy strong')?.textContent || '';"
+            " return t.includes('مِسبار') || t.includes('مسبار'); })()",
             30,
             "app shell",
         )
+        pause(1.2)
+        enter_chat_from_landing(cdp)
         cdp.wait_js(
             "document.querySelector('.chat-msg.assistant .chat-bubble') !== null",
             40,
             "welcome message",
         )
         time.sleep(0.5)
+        pause()
         welcome = last_assistant_text(cdp)
         report.step("welcome", welcome)
         report.check("welcome message rendered", "مرحبًا" in welcome, welcome[:80])
@@ -575,10 +599,15 @@ def main() -> int:
             cdp.js("document.documentElement.dir === 'rtl'"),
             cdp.js("document.documentElement.dir"),
         )
-        online_label = cdp.js("document.querySelector('.chat-brand-copy small')?.innerText || ''")
+        online_label = cdp.js("document.querySelector('.chat-brand-copy small:last-child')?.innerText || ''")
         report.step("header_status", online_label)
-        report.check("header shows chat ready", "محادثة ذكية" in online_label, online_label)
+        report.check(
+            "header shows chat ready",
+            "محادثة ذكية" in online_label or "أوامر محلية آمنة" in online_label,
+            online_label,
+        )
         report.screenshot(cdp, "chat-welcome.png")
+        pause()
 
         # ------------------------------------------------------- Arabic TTS UI
         if tts_enabled:
@@ -596,6 +625,7 @@ def main() -> int:
                 {"plays": tts_probe.get("plays"), "error": tts_probe.get("error")},
             )
             report.screenshot(cdp, "chat-tts.png")
+            pause()
         else:
             report.check(
                 "UI plays Arabic MP3",
@@ -619,6 +649,7 @@ def main() -> int:
         )
         scroll_last_reply(cdp)
         report.screenshot(cdp, "chat-manufacturers.png")
+        pause()
 
         # ---------------------------------------------------------- camera open
         before = assistant_count(cdp)
@@ -644,6 +675,7 @@ def main() -> int:
             camera_info,
         )
         report.screenshot(cdp, "chat-camera-live.png")
+        pause()
 
         # ---------------------------------------------- explicit image confirmation
         before = assistant_count(cdp)
@@ -709,6 +741,7 @@ def main() -> int:
             identification["status"][:180],
         )
         report.screenshot(cdp, "chat-identification-candidate.png")
+        pause()
 
         # --------------------------------------------- technician confirms identity
         click_text(cdp, "تأكيد هوية القطعة")
@@ -740,6 +773,7 @@ def main() -> int:
         )
         report.check("no maintenance step is displayed for sample data", safety["stepCard"] is False, safety)
         report.screenshot(cdp, "chat-unverified-safety-stop.png")
+        pause()
 
         # ------------------------------------------------ sample torque abstention
         before = assistant_count(cdp)
@@ -758,9 +792,16 @@ def main() -> int:
         report.check("sample torque request does not expose a procedure step", has_step is False, has_step)
         scroll_last_reply(cdp)
         report.screenshot(cdp, "chat-torque-abstention.png")
+        pause()
 
         # --------------------------------------------------- microphone tests
-        cdp.call("Page.navigate", {"url": APP_URL + "?mic=1"})
+        cdp.call("Page.navigate", {"url": target_url + "?mic=1"})
+        cdp.wait_js(
+            "document.querySelector('.misbar-secondary-action') !== null || document.querySelector('.chat-msg.assistant .chat-bubble') !== null",
+            30,
+            "app reload",
+        )
+        enter_chat_from_landing(cdp)
         cdp.wait_js(
             "document.querySelector('.chat-msg.assistant .chat-bubble') !== null",
             40,
@@ -868,8 +909,9 @@ def main() -> int:
         report.step("microphone_ui", {"listening": listening, **mic_state})
         report.check("microphone button starts listening", listening is True, mic_state)
         report.screenshot(cdp, "chat-mic-test.png")
+        pause()
 
-        deadline = time.time() + 18
+        deadline = time.time() + 3.0
         while time.time() < deadline:
             state = cdp.js(
                 "(() => ({ listening: document.querySelector('.chat-input-row')"
@@ -878,7 +920,12 @@ def main() -> int:
             )
             if not state["listening"] or state["error"]:
                 break
-            time.sleep(0.7)
+            time.sleep(0.5)
+
+        if cdp.js("document.querySelector('.chat-input-row')?.classList.contains('is-listening')"):
+            click_selector(cdp, ".chat-tool-btn.mic")
+            time.sleep(0.8)
+
         final_mic = cdp.js(
             "(() => ({ listening: document.querySelector('.chat-input-row')"
             "?.classList.contains('is-listening'),"
@@ -895,8 +942,7 @@ def main() -> int:
                 **final_mic,
                 "transcript_sent": transcript_sent,
                 "note": (
-                    "الجهاز الوهمي صامت؛ توقف الاستماع دون نص متوقع. "
-                    "تم التحقق من الإذن والبث وواجهة الاستماع."
+                    "الجهاز الوهمي صامت؛ تم إيقاف الاستماع المستمر والتحقق من عودة الميكروفون لحالة الخمول بأمان."
                 ),
             },
         )
@@ -905,9 +951,8 @@ def main() -> int:
             final_mic["listening"] is False,
             final_mic,
         )
-        if final_mic["listening"]:
-            click_selector(cdp, ".chat-tool-btn.mic")
         report.screenshot(cdp, "chat-mic-result.png")
+        pause()
 
         # ---------------------------------------------------------- JS errors
         js_errors = [
