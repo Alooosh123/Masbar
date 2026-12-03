@@ -763,17 +763,17 @@ def main() -> int:
         # --------------------------------------------- technician confirms identity
         click_text(cdp, "تأكيد هوية القطعة")
         cdp.wait_js(
-            "document.querySelector('.safety-panel.critical') !== null",
+            "document.querySelector('.safety-panel.warning') !== null",
             30,
-            "unverified safety stop after confirmation",
+            "unverified safety warning after confirmation",
         )
         safety = cdp.js(
             """(() => ({
-              heading: document.querySelector('.safety-panel.critical h2')?.innerText || '',
-              warnings: [...document.querySelectorAll('.safety-panel.critical .warning-list li')]
+              heading: document.querySelector('.safety-panel.warning h2')?.innerText || '',
+              warnings: [...document.querySelectorAll('.safety-panel.warning .warning-list li')]
                 .map(el => el.innerText),
-              checklistRows: document.querySelectorAll('.safety-panel.critical .check-row').length,
-              lotoButton: Boolean(document.querySelector('.safety-panel.critical .confirm-safety-btn')),
+              checklistRows: document.querySelectorAll('.safety-panel.warning .check-row').length,
+              lotoButton: Boolean(document.querySelector('.safety-panel.warning .confirm-safety-btn')),
               stepCard: Boolean(document.querySelector('.step-card'))
             }))()"""
         )

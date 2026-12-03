@@ -140,7 +140,7 @@ def test_unverified_safety_data_fails_closed_and_hides_sample_checklist(guard, k
     protocol = guard.build_safety(record, {"battery_disconnected"}, acknowledged=False)
     assert protocol is not None
     assert protocol.source_status == "unverified"
-    assert protocol.severity == SafetySeverity.CRITICAL
+    assert protocol.severity == SafetySeverity.WARNING
     assert protocol.loto_required is True
     assert protocol.blocked_reason_ar is not None
     assert protocol.checklist == []

@@ -149,16 +149,16 @@ class SafetyGuard:
     ) -> SafetyLockoutProtocol | None:
         if not self.procedure_is_verified(record):
             return SafetyLockoutProtocol(
-                severity=SafetySeverity.CRITICAL,
+                severity=SafetySeverity.WARNING,
                 loto_required=True,
                 warnings_ar=[
-                    "لا توجد معلومات عزل وسلامة معتمدة ومطابقة لهذا الطراز. "
-                    "لا تبدأ الفك أو التشغيل أو الصيانة اعتمادًا على بيانات العرض."
+                    "تحذير سلامة: افصل مصدر الطاقة وتأكد من زوال الضغط والحرارة قبل فحص القطعة؛ "
+                    "معلومات السلامة والعزل الحالية غير معتمدة من دليل الطراز."
                 ],
                 checklist=[],
                 acknowledged_by_technician=False,
                 blocked_reason_ar=(
-                    "تم إيقاف الإجراء لأن تعليمات السلامة لم تجتز مراجعة المصدر والمعدة."
+                    "تحذير سلامة عام فقط لأن بيانات هذا الطراز لم تُراجع وتُعتمد بعد."
                 ),
                 source_status="unverified",
             )

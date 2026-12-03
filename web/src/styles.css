@@ -1293,6 +1293,12 @@ bdi {
   background: linear-gradient(165deg, rgba(45, 32, 12, 0.85), rgba(17, 13, 8, 0.94));
 }
 
+.safety-panel.warning .safety-icon {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.36);
+}
+
 .safety-panel header {
   display: flex;
   gap: 11px;
@@ -1362,6 +1368,10 @@ bdi {
 
 .safety-panel.warning .warning-list li svg {
   color: var(--amber);
+}
+
+.safety-panel.warning .gate-hint {
+  color: rgba(253, 230, 138, 0.85);
 }
 
 .checklist {

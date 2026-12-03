@@ -14,15 +14,15 @@ export function SafetyPanel({ protocol, busy, onConfirm, readOnly = false }: Pro
 
   if (!protocol.loto_required && protocol.warnings_ar.length === 0) return null;
 
-  // Never turn an unverified/demo checklist into a false sense of safety.
+  // Surface a general safety warning without fabricating a verified LOTO checklist.
   if (protocol.source_status !== "verified") {
     return (
-      <section className="safety-panel critical" role="alert">
+      <section className={`safety-panel ${protocol.severity === "CRITICAL" ? "critical" : "warning"}`} role="status">
         <header>
           <span className="safety-icon"><ShieldIcon size={22} /></span>
           <div>
-            <h2>إيقاف آمن — معلومات السلامة غير معتمدة</h2>
-            <p>لا يمكن فتح بوابة الصيانة أو اعتبار تأكيد الشاشة دليلاً على العزل.</p>
+            <h2>تحذير سلامة — معلومات غير معتمدة</h2>
+            <p>تحذير سلامة عام؛ لا يُغني عن مراجعة دليل الشركة الصانعة أو إجراءات العزل.</p>
           </div>
         </header>
         <ul className="warning-list">
@@ -32,7 +32,7 @@ export function SafetyPanel({ protocol, busy, onConfirm, readOnly = false }: Pro
         </ul>
         <p className="gate-hint">
           {protocol.blocked_reason_ar ||
-            "لا توجد تعليمات سلامة وعزل مراجعة ومطابقة للمعدة. أوقف العمل حتى يراجع فني مؤهل كتيب الطراز الصحيح."}
+            "لا توجد تعليمات سلامة وعزل مراجعة ومطابقة للمعدة. راجع كتيب الطراز الصحيح قبل التنفيذ."}
         </p>
       </section>
     );
